@@ -25,9 +25,10 @@ import {
 	InsertViewModal,
 	NewDatabaseModal,
 	NewRowModal,
+	VIEW_DIALOG_KEYS,
 } from "./ui/modals";
 import { PropertyModal } from "./ui/propertyModal";
-import { addEditButton, replaceBlock, setBlockKey, updateBlockBody } from "./views/blockEdit";
+import { addEditButton, keepOtherKeys, replaceBlock, setBlockKey, updateBlockBody } from "./views/blockEdit";
 import { DatabaseSchema } from "./types";
 import { DATABASE_VIEW_TYPE, DatabaseItemView, openDatabaseTab } from "./views/databaseView";
 import { SIDEBAR_VIEW_TYPE, DatabaseSidebarView } from "./views/sidebar";
@@ -180,7 +181,8 @@ export default class NotionForObsidian extends Plugin {
 					new InsertViewModal(
 						this.app,
 						this.store,
-						(block) => void replaceBlock(this.app, ctx, el, block),
+						(_block, body) =>
+							void updateBlockBody(this.app, ctx, el, "notion-db", (old) => keepOtherKeys(old, body, VIEW_DIALOG_KEYS)),
 						// Hand the modal the view as parsed, so every control opens
 						// showing what this block actually says.
 						{ ...config, databaseId: schema.name }

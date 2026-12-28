@@ -49,7 +49,7 @@ export function parseYaml(source: string): unknown {
 			continue;
 		}
 
-		const listItem = line.match(/^\s+-\s+(.*)$/);
+		const listItem = line.match(/^\s*-\s+(.*)$/);
 		if (listItem && currentKey) {
 			currentList = currentList ?? [];
 			currentList.push(stripQuotes(listItem[1]));
@@ -64,6 +64,11 @@ export function parseYaml(source: string): unknown {
 		const value = pair[2].trim();
 		if (value === "") {
 			currentKey = key;
+			continue;
+		}
+		if (value.startsWith("{") && value.endsWith("}")) {
+			const pairs = value.slice(1, -1).split(",").map((part) => part.split(":").map((v) => stripQuotes(v.trim())));
+			root[key] = Object.fromEntries(pairs.filter((p) => p.length === 2).map(([k, v]) => [k, castScalar(v)]));
 			continue;
 		}
 		if (value.startsWith("[") && value.endsWith("]")) {

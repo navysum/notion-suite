@@ -17,7 +17,8 @@ import { parseViewBlock, colorRulesValue } from "../src/views/config";
 import { setBlockKey } from "../src/views/blockEdit";
 import { rowColors } from "../src/views/ruleColors";
 import { ColorRulesModal } from "../src/ui/colorRulesModal";
-import { InsertViewModal } from "../src/ui/modals";
+import { InsertViewModal, VIEW_DIALOG_KEYS } from "../src/ui/modals";
+import { keepOtherKeys } from "../src/views/blockEdit";
 import { FilterBuilder } from "../src/ui/filterBuilder";
 import { applyFilter } from "../src/db/query";
 import { createInlineRow } from "../src/views/table";
@@ -479,18 +480,26 @@ test("the view's menu opens the rules dialog and writes the result", () => {
 	assert.equal(config.colorRules!.length, 1);
 });
 
-test("saving view settings keeps wrap, freeze and the rules", () => {
+test("saving view settings keeps every setting the dialog has no control for", () => {
 	const schema = makeSchema();
-	const config = view({ wrap: false, freeze: true, colorRules: rulesOf("red when Due before today") });
-	let block = "";
+	const old = [
+		"database: Tasks", "view: board", "group: Status", "filter:", "  - Status is Done", "hide: [Due]", "calculate: {Due: count_all}",
+		"collapsed: [Done]", "limits: {Doing: 3}", "limit_mode: ask", "subgroup: Due", "wrap: false", "freeze: true", "colors:", "- red when Due before today",
+	].join("\n");
+	const before = parseViewBlock(old).config!;
+	let body = "";
 	openModals.length = 0;
 	const store = { all: () => [schema], get: () => schema } as unknown as DatabaseStore;
-	new InsertViewModal({} as never, store, (next) => (block = next), config).open();
+	new InsertViewModal({} as never, store, (_block, next) => (body = next), { ...before, filter: undefined }).open();
 	pressButton("Save");
-	const back = parseViewBlock(block.replace(/```(notion-db)?/g, "").trim()).config!;
-	assert.equal(back.wrap, false);
-	assert.equal(back.freeze, true);
-	assert.deepEqual(back.colorRules, config.colorRules);
+	const saved = keepOtherKeys(old, body, VIEW_DIALOG_KEYS);
+	const after = parseViewBlock(saved).config!;
+	for (const key of ["hiddenProperties", "calculate", "collapsedGroups", "limits", "limitMode", "subGroupBy", "wrap", "freeze", "colorRules"] as const) {
+		assert.ok(before[key] !== undefined, `the example block has no ${key}`);
+		assert.deepEqual(after[key], before[key], key);
+	}
+	assert.equal(after.filter, undefined, "a filter cleared in the dialog stays cleared");
+	assert.equal(saved.match(/^group:/gm)?.length, 1);
 });
 
 /* ------------------------------------------------- "today" in the builder */

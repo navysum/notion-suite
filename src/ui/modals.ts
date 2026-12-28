@@ -9,7 +9,7 @@ import {
 } from "obsidian";
 import { DatabaseStore, slugify } from "../db/store";
 import { DatabaseSchema, ChartKind, Aggregation, ViewType, ChartConfig, ViewConfig } from "../types";
-import { colorRulesValue, filterToText, parseFilterLines } from "../views/config";
+import { filterToText, parseFilterLines } from "../views/config";
 import { buildChartData } from "../charts/aggregate";
 import { renderChart } from "../charts/svg";
 import { fence } from "../views/blockEdit";
@@ -194,6 +194,13 @@ export class NewDatabaseModal extends Modal {
 
 const VIEW_TYPES: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline"];
 
+/** Every spelling of the keys the dialog below writes. Any other key in a block is left as it is. */
+export const VIEW_DIALOG_KEYS: ReadonlySet<string> = new Set([
+	"database", "db", "source", "view", "type", "group", "groupBy", "group_by", "buckets", "date", "start", "timelineStart",
+	"end", "timelineEnd", "scale", "cover", "size", "filter", "filters", "where", "sort", "sorts", "properties", "props",
+	"columns", "limit", "title", "name",
+]);
+
 /** Build a ```notion-db block for an existing database. */
 export class InsertViewModal extends Modal {
 	private schema: DatabaseSchema | null = null;
@@ -211,14 +218,12 @@ export class InsertViewModal extends Modal {
 	private timelineScale = "";
 	private cardSize = "";
 	private limit = "";
-	/** Set from the view's "more" menu; carried through so saving here keeps them. */
-	private look: Pick<ViewConfig, "wrap" | "freeze" | "colorRules"> = {};
 	private readonly isEdit: boolean;
 
 	constructor(
 		app: App,
 		private store: DatabaseStore,
-		private onInsert: (block: string) => void,
+		private onInsert: (block: string, body: string) => void,
 		initial?: ViewConfig
 	) {
 		super(app);
@@ -245,7 +250,6 @@ export class InsertViewModal extends Modal {
 		this.timelineScale = config.timelineScale ?? "";
 		this.cardSize = config.cardSize ?? "";
 		this.limit = config.pageSize ? String(config.pageSize) : "";
-		this.look = { wrap: config.wrap, freeze: config.freeze, colorRules: config.colorRules };
 	}
 
 	onOpen(): void {
@@ -290,7 +294,8 @@ export class InsertViewModal extends Modal {
 				.setButtonText(this.isEdit ? "Save" : "Insert")
 				.setCta()
 				.onClick(() => {
-					this.onInsert(this.buildBlock());
+					const body = this.buildBody();
+					this.onInsert(`${fence("notion-db", body)}\n`, body);
 					this.close();
 				})
 		);
@@ -458,7 +463,7 @@ export class InsertViewModal extends Modal {
 			);
 	}
 
-	private buildBlock(): string {
+	private buildBody(): string {
 		const schema = this.schema;
 		if (!schema) return "";
 		const lines = [`database: ${schema.name}`, `view: ${this.viewType}`];
@@ -503,12 +508,8 @@ export class InsertViewModal extends Modal {
 		if (properties.length > 0) lines.push(`properties: [${properties.join(", ")}]`);
 		if (this.limit) lines.push(`limit: ${this.limit}`);
 		if (this.title.trim()) lines.push(`title: ${this.title.trim()}`);
-		const { wrap, freeze, colorRules } = this.look;
-		if (wrap !== undefined) lines.push(`wrap: ${wrap}`);
-		if (freeze) lines.push("freeze: true");
-		if (colorRules?.length) lines.push(`colors: ${colorRulesValue(colorRules)}`);
 
-		return `${fence("notion-db", lines.join("\n"))}\n`;
+		return lines.join("\n");
 	}
 }
 

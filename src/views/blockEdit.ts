@@ -48,6 +48,22 @@ export function setBlockKey(source: string, key: string, value: string): string 
 	return lines.join("\n");
 }
 
+/**
+ * What the settings dialog wrote, plus every key of the old body it has no
+ * control for. Rebuilding the block from the dialog alone used to throw away
+ * hidden columns, totals and board limits each time someone pressed Save.
+ */
+export function keepOtherKeys(oldBody: string, newBody: string, owned: ReadonlySet<string>): string {
+	const kept: string[] = [];
+	let keeping = false;
+	for (const line of oldBody.split("\n")) {
+		const key = /^([^\s#:-][^:]*?)\s*:/.exec(line)?.[1];
+		if (key !== undefined) keeping = !owned.has(key);
+		if (keeping && line.trim()) kept.push(line);
+	}
+	return [newBody.replace(/\n+$/, ""), ...kept].join("\n");
+}
+
 export function fence(language: string, body: string): string {
 	return `\`\`\`${language}\n${body.replace(/\n+$/, "")}\n\`\`\``;
 }
