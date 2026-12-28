@@ -33,7 +33,7 @@ function postBody(text: string): string {
 	return text
 		.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, "")
 		.replace(
-			/(`{3,}|~{3,})[ \t]*notion-db[ \t]*\n([\s\S]*?)\1/g,
+			/(`{3,}|~{3,})[ \t]*notion-db[ \t]*\r?\n([\s\S]*?)\1/g,
 			(block: string, _fence: string, config: string) =>
 				/^[\s>]*(view|type)[ \t]*:[ \t]*["']?(feed|dashboard)\b/im.test(config)
 					? "*A feed or dashboard is not shown inside a feed.*"

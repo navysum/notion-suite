@@ -5,7 +5,7 @@
  * clock change never turns a day into 23 or 25 hours.
  */
 import { DatabaseRow } from "../types";
-import { calendarDate, toISODate } from "../utils/dates";
+import { calendarDate, parseDate, toISODate } from "../utils/dates";
 import { indexLinks, linkEntries, resolveLink } from "./relations";
 
 /** One written date: days since 1970, and minutes past midnight if it has a time. */
@@ -23,12 +23,16 @@ const DAY_MINUTES = 1440;
 const WRITTEN = /^\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})((?:[T ](\d{1,2}):(\d{2}))?.*)$/;
 
 /**
- * A date value as text: the parsed Date some YAML readers hand over is written
- * out the way it was most likely typed.
+ * A date value as text starting with its ISO day. The parsed Date some YAML
+ * readers hand over is written the way it was most likely typed; anything else
+ * the views can read as a date ("10 March 2026") becomes that day.
  */
 function written(value: unknown): string {
-	if (typeof value === "string") return value;
-	if (!(value instanceof Date) || isNaN(value.getTime())) return "";
+	if (typeof value === "string" && WRITTEN.test(value)) return value;
+	if (!(value instanceof Date) || isNaN(value.getTime())) {
+		const read = parseDate(value);
+		return read ? toISODate(read) : "";
+	}
 	const local = calendarDate(value);
 	const day = toISODate(local);
 	if (local !== value) return day;

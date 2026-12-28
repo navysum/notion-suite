@@ -25,7 +25,7 @@ export function tileHost(template: string): string | null {
 	if (!["{z}", "{x}", "{y}"].every((part) => template.includes(part))) return null;
 	try {
 		const url = new URL(template.replace(/\{[szxy]\}/g, "a"));
-		return url.protocol === "https:" ? new URL(template.replace("{s}", "a")).host : null;
+		return url.protocol === "https:" ? url.host : null;
 	} catch {
 		return null;
 	}

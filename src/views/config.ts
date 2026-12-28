@@ -14,6 +14,9 @@ import {
 	FilterNode,
 	MAX_FILTER_DEPTH,
 	VIEW_TYPES,
+	DashboardPanel,
+	PanelWidth,
+	PANEL_WIDTHS,
 	isFilterGroup,
 } from "../types";
 import { asKey, asText } from "../utils/text";
@@ -300,6 +303,38 @@ function parseCalculations(raw: unknown): Record<string, RollupFunction> | undef
 	return Object.keys(out).length > 0 ? out : undefined;
 }
 
+function isMap(value: unknown): value is Record<string, unknown> {
+	return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * Read `panels:`. An entry is a mapping, or a saved view's name on its own. One
+ * that names nothing is kept, so it shows up to be fixed instead of vanishing.
+ */
+function parsePanels(raw: unknown): DashboardPanel[] | undefined {
+	if (!Array.isArray(raw) || raw.length === 0) return undefined;
+	return (raw as unknown[]).map((entry) => {
+		let value = entry;
+		if (typeof value === "string" && value.trim().startsWith("{")) {
+			try {
+				value = JSON.parse(value);
+			} catch {
+				// Read as a name, which will be reported as missing.
+			}
+		}
+		if (!isMap(value)) return { view: asText(value) };
+		const panel: DashboardPanel = {};
+		const width = asKey(value.width) as PanelWidth;
+		if (PANEL_WIDTHS.includes(width)) panel.width = width;
+		const type = asKey(value.type) as ViewType;
+		if (value.view !== undefined) panel.view = asText(value.view);
+		else if (VIEW_TYPES.includes(type)) panel.type = type;
+		else if (isMap(value.chart)) panel.chart = value.chart;
+		else if (isMap(value.widget)) panel.widget = value.widget;
+		return panel;
+	});
+}
+
 export interface ParsedViewBlock {
 	config: ViewConfig | null;
 	error?: string;
@@ -357,6 +392,7 @@ export function parseViewBlock(source: string): ParsedViewBlock {
 			: undefined,
 		blockedBy: asText(raw.blocked_by ?? raw.blockedBy) || undefined,
 		shiftDependents: ["true", "yes"].includes(asKey(raw.shift)) || undefined,
+		panels: parsePanels(raw.panels),
 		cardSize: ["small", "medium", "large"].includes(String(raw.size))
 			? (String(raw.size) as "small" | "medium" | "large")
 			: undefined,

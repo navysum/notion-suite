@@ -13,6 +13,7 @@ import { renderCalendar } from "./calendar";
 import { renderTimeline } from "./timeline";
 import { newestFirst, renderFeed } from "./feed";
 import { renderMap } from "./map";
+import { renderDashboard } from "./dashboard";
 import { formatValue } from "../db/value";
 import { PropertyModal } from "../ui/propertyModal";
 import { addEditButton } from "./blockEdit";
@@ -49,6 +50,10 @@ export function renderDatabaseView(
 	container.addClass("nfo-view");
 
 	const activeType = state.viewType ?? view.type;
+	if (ctx.embedded && activeType === "dashboard") {
+		container.createDiv({ cls: "nfo-callout-error", text: "A dashboard cannot contain a dashboard." });
+		return;
+	}
 
 	// A freshly created row asks to be renamed; the table consumes this once.
 	ctx.requestTitleFocus = (path: string) => {
@@ -85,8 +90,10 @@ export function renderDatabaseView(
 		state.shown = PAGE_SIZE;
 	}
 	const total = rows.length;
-	// A map draws every pin: a page of them would look like the whole set.
-	const shown = activeType === "map" ? total : Math.min(state.shown ?? PAGE_SIZE, total);
+	// A map draws every pin: a page of them would look like the whole set. A
+	// dashboard draws no rows of its own.
+	const paged = activeType !== "map" && activeType !== "dashboard";
+	const shown = paged ? Math.min(state.shown ?? PAGE_SIZE, total) : total;
 	if (shown < total) rows = rows.slice(0, shown);
 
 	const bodyEl = container.createDiv({ cls: "nfo-view-body" });
@@ -111,6 +118,9 @@ export function renderDatabaseView(
 			break;
 		case "map":
 			renderMap(bodyEl, ctx, view, rows, state);
+			break;
+		case "dashboard":
+			renderDashboard(bodyEl, ctx, view, state);
 			break;
 		default:
 			renderTable(bodyEl, ctx, view, rows, properties);
@@ -226,7 +236,7 @@ function renderToolbar(
 		cls: "nfo-db-name",
 		text: view.name || ctx.schema.name,
 	});
-	identity.createSpan({ cls: "nfo-db-count", text: `${rowCount}` });
+	identity.createSpan({ cls: "nfo-db-count", text: activeType === "dashboard" ? "" : `${rowCount}` });
 
 	const actions = bar.createDiv({ cls: "nfo-toolbar-actions" });
 
@@ -333,6 +343,14 @@ function renderToolbar(
 		menu.showAtMouseEvent(evt);
 	});
 
+	// A panel takes these from its dashboard, which has no rows of its own.
+	if (ctx.embedded) for (const el of [identity, switcher, moreBtn, propsBtn]) el.remove();
+	if (activeType === "dashboard") {
+		propsBtn.remove();
+		if (ctx.requestEdit) addEditButton(actions, "Settings", ctx.requestEdit);
+		return;
+	}
+
 	const search = actions.createEl("input", { cls: "nfo-search", type: "search" });
 	search.placeholder = "Search…";
 	search.value = state.search;
@@ -381,6 +399,8 @@ export function viewIcon(type: ViewType): string {
 			return "newspaper";
 		case "map":
 			return "map-pin";
+		case "dashboard":
+			return "layout-dashboard";
 		default:
 			return "table";
 	}

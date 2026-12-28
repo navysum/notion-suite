@@ -64,6 +64,8 @@ export interface SurfaceState {
 	focusBar?: string;
 	/** Where a map has been moved to. Unset while it is fitting its pins. */
 	camera?: Camera;
+	/** A dashboard's panel elements, kept so their own state survives a redraw. */
+	panelHosts?: Map<string, HTMLElement>;
 	/** Feed posts the user has asked to see in full, by path. */
 	expanded: Set<string>;
 }

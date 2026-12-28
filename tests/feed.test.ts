@@ -190,3 +190,11 @@ test("view: feed parses, and the settings dialog writes it back", () => {
 	const again = parseViewBlock(block.replace(/```(notion-db)?\n?/g, "")).config;
 	assert.deepEqual(again, parsed);
 });
+
+test("a Windows line ending does not hide a feed block from the check", async () => {
+	markdownRenders.length = 0;
+	const body = "```notion-db\r\ndatabase: Journal\r\nview: feed\r\n```\r\n";
+	mount({}, [row("one", day(1))], { "Journal/one.md": body });
+	await settle(20);
+	assert.doesNotMatch(markdownRenders[0].markdown, /```notion-db/);
+});

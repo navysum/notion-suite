@@ -28,7 +28,7 @@ import {
 } from "./ui/modals";
 import { PropertyModal } from "./ui/propertyModal";
 import { addEditButton, replaceBlock, setBlockKey, updateBlockBody } from "./views/blockEdit";
-import { DatabaseSchema } from "./types";
+import { DatabaseSchema, ViewType } from "./types";
 import { DATABASE_VIEW_TYPE, DatabaseItemView, openDatabaseTab } from "./views/databaseView";
 import { SIDEBAR_VIEW_TYPE, DatabaseSidebarView } from "./views/sidebar";
 import { renderBreadcrumb, renderTableOfContents } from "./views/pageBlocks";
@@ -84,7 +84,7 @@ export default class NotionForObsidian extends Plugin {
 				app: this.app,
 				isEnabled: () => this.settings.enableSlashMenu,
 				triggerCharacter: () => this.settings.slashTrigger,
-				runAction: (action, editor) => this.runSlashAction(action, editor),
+				runAction: (action, editor, viewType) => this.runSlashAction(action, editor, viewType),
 			})
 		);
 
@@ -485,7 +485,11 @@ export default class NotionForObsidian extends Plugin {
 		new DatabasePickerModal(this.app, this.store, onPick).open();
 	}
 
-	private runSlashAction(action: NonNullable<SlashCommand["action"]>, editor: Editor): void {
+	private runSlashAction(
+		action: NonNullable<SlashCommand["action"]>,
+		editor: Editor,
+		viewType?: ViewType
+	): void {
 		switch (action) {
 			case "new-database":
 				new NewDatabaseModal(
@@ -497,7 +501,13 @@ export default class NotionForObsidian extends Plugin {
 				break;
 			case "insert-view":
 			case "link-database":
-				new InsertViewModal(this.app, this.store, (block) => insertAtCursor(editor, block)).open();
+				new InsertViewModal(
+					this.app,
+					this.store,
+					(block) => insertAtCursor(editor, block),
+					undefined,
+					viewType
+				).open();
 				break;
 			case "insert-chart":
 				new InsertChartModal(this.app, this.store, (block) => insertAtCursor(editor, block)).open();

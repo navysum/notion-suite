@@ -1,4 +1,5 @@
 import { today } from "../utils/dates";
+import type { ViewType } from "../types";
 
 /**
  * A slash command either inserts a snippet or runs an action.
@@ -22,6 +23,8 @@ export interface SlashCommand {
 		| "link-database"
 		| "new-row"
 		| "page-style";
+	/** For `insert-view`: the view type the dialog starts on. */
+	viewType?: ViewType;
 }
 
 export const CURSOR = "$cursor$";
@@ -288,11 +291,41 @@ export function slashCommands(): SlashCommand[] {
 		{
 			id: "database-view",
 			title: "Database — view",
-			description: "Embed a table, board, gallery, list, calendar, feed or map.",
+			description: "Embed a table, board, gallery, list, calendar, timeline, feed, map or dashboard.",
 			icon: "layout",
 			group: "Databases",
 			aliases: ["view", "board", "kanban", "gallery", "calendar", "linked"],
 			action: "insert-view",
+		},
+		{
+			id: "database-feed",
+			title: "Database — feed",
+			description: "A database's rows as posts, with each note's text.",
+			icon: "newspaper",
+			group: "Databases",
+			aliases: ["feed", "posts", "journal"],
+			action: "insert-view",
+			viewType: "feed",
+		},
+		{
+			id: "database-map",
+			title: "Database — map",
+			description: "A database's rows as pins on a map.",
+			icon: "map-pin",
+			group: "Databases",
+			aliases: ["map", "places", "pins", "location"],
+			action: "insert-view",
+			viewType: "map",
+		},
+		{
+			id: "database-dashboard",
+			title: "Database — dashboard",
+			description: "Views, charts and widgets of one database in a grid.",
+			icon: "layout-dashboard",
+			group: "Databases",
+			aliases: ["dashboard", "overview"],
+			action: "insert-view",
+			viewType: "dashboard",
 		},
 		{
 			id: "database-row",

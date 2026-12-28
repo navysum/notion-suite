@@ -327,3 +327,8 @@ test("blocked_by and shift parse, and the settings dialog writes them back", () 
 	const again = parseViewBlock(block.replace(/```(notion-db)?\n?/g, "")).config;
 	assert.deepEqual(again, parsed);
 });
+
+test("a date written out in words can still be moved", () => {
+	assert.equal(shiftValue("10 March 2026", 2), "2026-03-12");
+	assert.equal(readStamp("10 March 2026")?.day, readStamp("2026-03-10")?.day);
+});

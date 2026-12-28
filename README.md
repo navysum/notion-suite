@@ -265,6 +265,13 @@ wheel, the buttons or the keyboard (arrows, `+`, `-`, `0` to fit). Pins that are
 close together become one, which zooms in or lists them. Rows without a usable
 location are listed under the map.
 
+**Dashboard** — several views of one database on one page, with charts and
+widgets. **Add panel** offers the database's saved views, a plain view of any
+type, a chart or a widget. Each panel has a width (one third to full), arrows to
+reorder it, ✎ to change it and × to remove it. A panel showing a saved view
+follows it by name, and says so if that view has been deleted. A dashboard cannot
+hold another dashboard.
+
 **The map and the network.** A map shows pins on a plain grid and contacts nobody
 until you press **Show map pictures**, under a sentence naming the server. From
 then on, that server receives your IP address and requests for the tiles of the
@@ -288,7 +295,7 @@ group: status
 | Key | What it does | Example |
 | --- | --- | --- |
 | `database` | Which database to show. Required. | `database: Tasks` |
-| `view` | `table`, `board`, `gallery`, `list`, `calendar`, `timeline`, `feed` or `map`. Defaults to `table`. | `view: board` |
+| `view` | `table`, `board`, `gallery`, `list`, `calendar`, `timeline`, `feed`, `map` or `dashboard`. Defaults to `table`. | `view: board` |
 | `title` | A heading for this view. | `title: This week` |
 | `group` | Board columns. Needs a select, status, multi-select or checkbox property. | `group: status` |
 | `subgroup` | A second grouping that splits each board column. | `subgroup: priority` |
@@ -302,6 +309,7 @@ group: status
 | `location` | The property holding each row's coordinates on a map. | `location: place` |
 | `blocked_by` | Timeline: the relation property naming each row's blockers. | `blocked_by: blocked_by` |
 | `shift` | Timeline: move blocked rows when a blocker moves later. | `shift: true` |
+| `panels` | Dashboard panels, in order. Each has one of `view` (a saved view's name), `type`, `chart` or `widget` (the keys of those blocks), and optionally `width`: `third`, `half`, `wide`, `full`. | `panels: [{"type": "board", "width": "full"}]` |
 | `cover` | Which property holds the card image (gallery/board). | `cover: cover` |
 | `size` | Gallery card size: `small`, `medium`, `large`. | `size: large` |
 | `properties` | Which properties to show, in this order. | `properties: [status, due]` |
@@ -1054,6 +1062,7 @@ src/
     viewState.ts     per-view state that has to survive a re-render
     table.ts board.ts gallery.ts list.ts calendar.ts timeline.ts feed.ts
     map.ts           the map view and its consent
+    dashboard.ts     the dashboard view and its panels
     timelineEdit.ts  dragging timeline bars, dependency arrows
     viewSetting.ts   settings chosen inside a view, and per-render cleanup
     cells.ts         the editable cell widgets
@@ -1076,6 +1085,7 @@ src/
     modals.ts        create database, insert view, insert chart, import folder
     propertyModal.ts create/edit/delete a property, including rollups
     confirmModal.ts  confirm() and choose() dialogs
+    widgetPanelModal.ts a dashboard's widget settings
     bulkModal.ts     setting one property across many rows
     filterBuilder.ts click-to-build filters and sorts
     propertyPanel.ts a row's properties at the top of its own note

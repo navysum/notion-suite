@@ -217,6 +217,7 @@ export class InsertViewModal extends Modal {
 	private timelineEnd = "";
 	private timelineScale = "";
 	private blockedBy = "";
+	private panels: ViewConfig["panels"];
 	private shiftDependents = false;
 	private cardSize = "";
 	private limit = "";
@@ -226,11 +227,14 @@ export class InsertViewModal extends Modal {
 		app: App,
 		private store: DatabaseStore,
 		private onInsert: (block: string) => void,
-		initial?: ViewConfig
+		initial?: ViewConfig,
+		/** The view type to start on, for a command that names one. */
+		type?: ViewType
 	) {
 		super(app);
 		this.isEdit = initial !== undefined;
 		if (initial) this.adopt(initial);
+		if (type) this.viewType = type;
 	}
 
 	/** Populate the controls from an existing view so nothing is lost on edit. */
@@ -252,6 +256,7 @@ export class InsertViewModal extends Modal {
 		this.timelineEnd = config.timelineEnd ?? "";
 		this.timelineScale = config.timelineScale ?? "";
 		this.blockedBy = config.blockedBy ?? "";
+		this.panels = config.panels;
 		this.shiftDependents = config.shiftDependents ?? false;
 		this.cardSize = config.cardSize ?? "";
 		this.limit = config.pageSize ? String(config.pageSize) : "";
@@ -319,6 +324,14 @@ export class InsertViewModal extends Modal {
 				this.renderOptions(parent);
 			});
 		});
+
+		if (this.viewType === "dashboard") {
+			new Setting(parent)
+				.setName("Panels")
+				.setDesc("Add, reorder and resize panels on the dashboard itself.");
+			this.headingSetting(parent);
+			return;
+		}
 
 		if (this.viewType === "board") {
 			const groupable = schema.properties.filter((p) =>
@@ -506,6 +519,10 @@ export class InsertViewModal extends Modal {
 					.onChange((value) => (this.limit = value.replace(/[^0-9]/g, "")))
 			);
 
+		this.headingSetting(parent);
+	}
+
+	private headingSetting(parent: HTMLElement): void {
 		new Setting(parent)
 			.setName("Heading")
 			.setDesc("Shown in the view's toolbar instead of the database name.")
@@ -536,6 +553,9 @@ export class InsertViewModal extends Modal {
 		}
 		if (this.viewType === "map" && this.locationProperty) {
 			lines.push(`location: ${this.locationProperty}`);
+		}
+		if (this.viewType === "dashboard" && this.panels?.length) {
+			lines.push(`panels: ${JSON.stringify(this.panels)}`);
 		}
 		if (this.coverProperty) lines.push(`cover: ${this.coverProperty}`);
 		if (this.cardSize) lines.push(`size: ${this.cardSize}`);
@@ -614,10 +634,13 @@ export class InsertChartModal extends Modal {
 		app: App,
 		private store: DatabaseStore,
 		private onInsert: (block: string) => void,
-		initial?: ChartConfig
+		initial?: ChartConfig,
+		/** Preselected for a new chart. */
+		database?: DatabaseSchema
 	) {
 		super(app);
 		this.isEdit = initial !== undefined;
+		this.schema = database ?? null;
 		if (initial) this.adopt(initial);
 	}
 

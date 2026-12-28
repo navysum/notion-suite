@@ -275,6 +275,7 @@ export const VIEW_TYPES = [
 	"timeline",
 	"feed",
 	"map",
+	"dashboard",
 ] as const;
 
 export type ViewType = (typeof VIEW_TYPES)[number];
@@ -292,6 +293,24 @@ export const STATUS_STAGE_LABELS: Record<StatusStage, string> = {
 	doing: "In progress",
 	done: "Complete",
 };
+
+export const PANEL_WIDTHS = ["third", "half", "wide", "full"] as const;
+
+export type PanelWidth = (typeof PANEL_WIDTHS)[number];
+
+/** One cell of a dashboard. It shows exactly one of the four. */
+export interface DashboardPanel {
+	/** Half when unset. */
+	width?: PanelWidth;
+	/** A saved view of the dashboard's database, by name. */
+	view?: string;
+	/** A plain view of the dashboard's database. */
+	type?: ViewType;
+	/** The keys of a `notion-chart` block. */
+	chart?: Record<string, unknown>;
+	/** The keys of a `notion-widget` block. */
+	widget?: Record<string, unknown>;
+}
 
 export interface ViewConfig {
 	id: string;
@@ -321,6 +340,8 @@ export interface ViewConfig {
 	blockedBy?: string;
 	/** Timeline view: moving a blocker later moves the rows it blocks. */
 	shiftDependents?: boolean;
+	/** Dashboard view: what it lays out, in order. */
+	panels?: DashboardPanel[];
 	/** Properties hidden in this view only, leaving other views untouched. */
 	hiddenProperties?: string[];
 	/** Board: a second grouping, splitting each column. */

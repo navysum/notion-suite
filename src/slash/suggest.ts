@@ -12,7 +12,11 @@ import { CURSOR, SlashCommand, scoreCommand, slashCommands } from "./commands";
 
 export interface SlashHost {
 	app: App;
-	runAction: (action: NonNullable<SlashCommand["action"]>, editor: Editor) => void;
+	runAction: (
+		action: NonNullable<SlashCommand["action"]>,
+		editor: Editor,
+		viewType?: SlashCommand["viewType"]
+	) => void;
 	isEnabled: () => boolean;
 	triggerCharacter: () => string;
 }
@@ -109,7 +113,7 @@ export class SlashSuggest extends EditorSuggest<SlashCommand> {
 		if (command.action) {
 			editor.replaceRange("", start, end);
 			editor.setCursor(start);
-			this.host.runAction(command.action, editor);
+			this.host.runAction(command.action, editor, command.viewType);
 			this.close();
 			return;
 		}

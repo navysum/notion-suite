@@ -2213,3 +2213,31 @@ button.nfo-feed-title {
 .nfo-dep-arrow { fill: none; stroke: var(--nfo-muted); stroke-width: 1.5; }
 .nfo-dep-conflict { stroke: var(--text-error); }
 .nfo-timeline-deps svg { width: 14px; height: 14px; margin-left: 4px; }
+
+/* --- Dashboard view ------------------------------------------------------ */
+
+.nfo-dash-bar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.nfo-dash-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.nfo-dash-third { grid-column: span 2; }
+.nfo-dash-half { grid-column: span 3; }
+.nfo-dash-wide { grid-column: span 4; }
+.nfo-dash-full { grid-column: span 6; }
+.nfo-dash-panel {
+	min-width: 0;
+	border: 1px solid var(--nfo-border);
+	border-radius: var(--nfo-radius-lg);
+	padding: 8px 10px;
+}
+.nfo-dash-head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+.nfo-dash-title {
+	margin-right: auto;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.nfo-dash-head button { padding: 0 8px; }
+.nfo-dash-body { overflow-x: auto; }
+@media (max-width: 700px) {
+	.nfo-dash-panel { grid-column: span 6; }
+}
