@@ -977,11 +977,9 @@ export class DatabaseStore extends Events {
 	): Promise<TFile | null> {
 		await this.ensureFolder(schema.folder);
 		const { frontmatter, body } = await this.newRow(schema, seed, template);
-		const file = await this.createFree(
-			schema.folder,
-			sanitizeFileName(name || "Untitled"),
-			`---\n${stringifyYaml(frontmatter)}---\n\n${body}`
-		);
+		// An empty object is written as `{}`, which would sit at the top of the note.
+		const head = Object.keys(frontmatter).length > 0 ? `---\n${stringifyYaml(frontmatter)}---\n\n` : "";
+		const file = await this.createFree(schema.folder, sanitizeFileName(name || "Untitled"), head + body);
 		await this.linkNewRow(schema, file, frontmatter);
 		this.invalidate();
 		return file;

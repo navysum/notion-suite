@@ -1,7 +1,7 @@
 # Notion Suite
 
 Bring the parts of Notion you actually miss into Obsidian: the `/` menu, databases,
-table / board / gallery / list / calendar / timeline / form views, inline property editing,
+table / board / gallery / list / calendar / timeline / feed / map / dashboard / form views, inline property editing,
 sub-items, relations, rollups, and charts built from your own data.
 
 Everything stays plain markdown. There is no lock-in, no sync service, and no

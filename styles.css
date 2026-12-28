@@ -1198,6 +1198,8 @@ body.nfo-typography hr {
 	padding: 0 6px;
 	border-radius: 4px;
 	background: var(--nfo-color-default-bg);
+	/* The default colour is close to a dark page's own, so the edge marks the bar. */
+	box-shadow: inset 0 0 0 1px var(--background-modifier-border-hover);
 	color: var(--nfo-color-fg);
 	font-size: 0.76em;
 	cursor: pointer;

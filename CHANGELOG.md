@@ -11,8 +11,30 @@ This project follows [Semantic Versioning](https://semver.org/).
   you pick your databases, how things look and what goes on the start page, and see
   a list of everything before any of it happens. It opens once, only in a vault with
   no databases. The command "Set up…" and a button in the settings open it again.
+- **Four new views.** A **feed** shows rows as posts with the note's own text. A
+  **map** puts rows on a map from a coordinates property, and contacts no map server
+  until you say yes. A **dashboard** puts views, charts and widgets for one database
+  side by side. A **form** asks for a new row's values one question at a time.
+- **Tables** let you drag a column's edge to resize it, wrap long text, and keep the
+  first column in place while you scroll.
+- **Colour rules.** Colour a row or one cell when a condition holds, such as red when
+  Due is before today.
+- **Reminders on dates**, for a whole property or one row, with Open and Snooze.
+  Obsidian has to be open for one to appear.
+- **Dependencies on the timeline.** Name a "blocked by" relation to get arrows and
+  see conflicts, and choose whether moving a bar moves what it blocks. Bars can be
+  dragged and resized.
+- **Synced blocks.** One piece of text, shown and edited in several notes.
+- **Button properties.** A button on each row that sets values, makes a linked row,
+  or opens a note or link.
+- **CSV import** into a new or existing database. You can check and change the
+  column types first.
+- **A default template for new rows**, and **Duplicate** in a row's menu.
 
 ### Changed
+
+- CSV export writes numbers in full rather than as displayed, so an exported file
+  can be imported again without losing anything.
 
 - "Set up an example database and page" no longer makes a second Tasks database, or
   uses a folder that is already there.
@@ -22,6 +44,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **The "Next due" countdown on the start page never found a date.** It named the
   due property in the wrong place. Pages made before this can be fixed by changing
   `date: due` to `date_property: due` in that block.
+- Saving a view's settings no longer drops its hidden columns, totals or board limits.
+- A row made with no values no longer starts with a stray `{}`.
+- A URL cell holding a `javascript:` or `data:` address is shown as text, not a link.
 
 ## 1.9.0
 

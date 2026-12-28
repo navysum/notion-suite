@@ -168,3 +168,17 @@ Use a new, empty vault for this one.
 36. Look at each step on a phone, and in a light and a dark theme. With a screen
     reader on, move through the look step.
     **Right:** nothing is cut off, and each switch says its name and whether it is on.
+
+### 10. New in 1.10.0
+
+Dragging, the form, buttons, the CSV import and map consent have been driven in a
+real desktop Obsidian. These have not.
+
+37. On a phone, long-press a timeline bar and drag it. Then import a CSV file.
+    **Right:** the bar moves and the page does not scroll; the file picker opens.
+38. On a map, press **Show map pictures**.
+    **Right:** the pictures load, line up with the pins, and credit OpenStreetMap.
+39. Turn on system notifications in the settings and set a reminder a minute ahead.
+    **Right:** one notice and one system notification, not two of either.
+40. Import a CSV of a few thousand rows with a view of that database open.
+    **Right:** the count climbs, Obsidian stays usable, and Stop stops it.

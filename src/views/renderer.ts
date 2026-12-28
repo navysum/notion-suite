@@ -403,6 +403,9 @@ function renderToolbar(
 		addEditButton(actions, "Settings", ctx.requestEdit);
 	}
 
+	// A form is itself the way to add a row.
+	if (activeType === "form") return;
+
 	const newBtn = actions.createDiv({ cls: "nfo-toolbar-btn nfo-toolbar-primary" });
 	setIcon(newBtn.createSpan(), "plus");
 	newBtn.createSpan({ text: "New" });
