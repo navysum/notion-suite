@@ -54,9 +54,8 @@ export interface TouchDragHandlers {
  * With `mouse`, a mouse or pen is handled here too, for drags that have no
  * native equivalent. It begins as soon as the pointer moves.
  *
- * Returns nothing: listeners are added to the element and to the document for
- * the life of the gesture only, so there is nothing to clean up once a drag
- * finishes or is abandoned.
+ * Returns nothing: the listeners on the document last only for the gesture, so
+ * there is nothing to clean up once a drag finishes or is abandoned.
  */
 export function enableTouchDrag(
 	element: HTMLElement,
@@ -68,8 +67,13 @@ export function enableTouchDrag(
 	let startY = 0;
 	let dragging = false;
 	let byFinger = true;
+	let pointerId: number | undefined;
+	/** The page the gesture is on, which in a popout window is not `document`. */
+	let doc: Document | null = null;
 
 	const pointOf = (evt: PointerEvent): DragPoint => ({ x: evt.clientX, y: evt.clientY });
+	const elementUnder = (evt: PointerEvent): Element | null =>
+		element.ownerDocument.elementFromPoint(evt.clientX, evt.clientY);
 	const begin = (): void => {
 		dragging = true;
 		element.addClass("nfo-card-dragging");
@@ -83,11 +87,16 @@ export function enableTouchDrag(
 		}
 	};
 
-	const finish = (over: Element | null, at: DragPoint | null): void => {
+	const release = (): void => {
 		cancelPress();
-		document.removeEventListener("pointermove", onMove);
-		document.removeEventListener("pointerup", onUp);
-		document.removeEventListener("pointercancel", onCancel);
+		doc?.removeEventListener("pointermove", onMove);
+		doc?.removeEventListener("pointerup", onUp);
+		doc?.removeEventListener("pointercancel", onCancel);
+		doc = null;
+	};
+
+	const finish = (over: Element | null, at: DragPoint | null): void => {
+		release();
 		if (dragging) {
 			dragging = false;
 			element.removeClass("nfo-card-dragging");
@@ -97,29 +106,35 @@ export function enableTouchDrag(
 	};
 
 	const onMove = (evt: PointerEvent): void => {
+		if (evt.pointerId !== pointerId) return;
 		if (!dragging) {
 			// Still deciding. A finger that travels is scrolling, not dragging;
 			// a mouse that travels is dragging.
 			const slop = byFinger ? SLOP_PX : MOUSE_SLOP_PX;
 			if (Math.abs(evt.clientX - startX) <= slop && Math.abs(evt.clientY - startY) <= slop) return;
 			if (byFinger) {
-				cancelPress();
-				document.removeEventListener("pointermove", onMove);
-				document.removeEventListener("pointerup", onUp);
-				document.removeEventListener("pointercancel", onCancel);
+				release();
 				return;
 			}
 			begin();
 		}
-		// Once dragging, the page must not scroll under the finger.
-		evt.preventDefault();
 		handlers.onMove?.(elementUnder(evt), pointOf(evt));
 	};
 
-	const onUp = (evt: PointerEvent): void => finish(elementUnder(evt), pointOf(evt));
-	const onCancel = (): void => finish(null, null);
+	const onUp = (evt: PointerEvent): void => {
+		if (evt.pointerId === pointerId) finish(elementUnder(evt), pointOf(evt));
+	};
+	const onCancel = (evt: PointerEvent): void => {
+		if (evt.pointerId === pointerId) finish(null, null);
+	};
+
+	// Cancelling pointermove does not stop a scroll; only cancelling touchmove does.
+	element.addEventListener("touchmove", (evt) => dragging && evt.preventDefault(), { passive: false });
 
 	element.addEventListener("pointerdown", (evt) => {
+		// A second finger is not a second drag.
+		if (doc && evt.pointerId !== pointerId) return;
+		finish(null, null);
 		byFinger = evt.pointerType === "touch";
 		// Mouse and pen already have the native drag, unless asked for here.
 		if (!byFinger && !(options.mouse && evt.button === 0)) return;
@@ -127,26 +142,17 @@ export function enableTouchDrag(
 		if (!byFinger) evt.preventDefault();
 		startX = evt.clientX;
 		startY = evt.clientY;
-		document.addEventListener("pointermove", onMove, { passive: false });
-		document.addEventListener("pointerup", onUp);
-		document.addEventListener("pointercancel", onCancel);
+		pointerId = evt.pointerId;
+		doc = element.ownerDocument;
+		doc.addEventListener("pointermove", onMove);
+		doc.addEventListener("pointerup", onUp);
+		doc.addEventListener("pointercancel", onCancel);
 		if (!byFinger) return;
 		timer = window.setTimeout(() => {
 			timer = null;
 			begin();
 		}, LONG_PRESS_MS);
 	});
-}
-
-/**
- * What is under the pointer.
- *
- * The dragged element is skipped: it follows the finger, so it would otherwise
- * be the answer to every question about what is underneath.
- */
-function elementUnder(evt: PointerEvent): Element | null {
-	const found = document.elementFromPoint(evt.clientX, evt.clientY);
-	return found;
 }
 
 /** The nearest ancestor matching a selector, including the element itself. */

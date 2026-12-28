@@ -462,13 +462,13 @@ function renderCard(
 	enableTouchDrag(card, {
 		onMove: (over) => {
 			const list = closestMatch(over, ".nfo-board-cards");
-			for (const el of Array.from(document.querySelectorAll(".nfo-drop-active"))) {
+			for (const el of Array.from(card.ownerDocument.querySelectorAll(".nfo-drop-active"))) {
 				el.removeClass("nfo-drop-active");
 			}
 			list?.addClass("nfo-drop-active");
 		},
 		onEnd: () => {
-			for (const el of Array.from(document.querySelectorAll(".nfo-drop-active"))) {
+			for (const el of Array.from(card.ownerDocument.querySelectorAll(".nfo-drop-active"))) {
 				el.removeClass("nfo-drop-active");
 			}
 		},

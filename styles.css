@@ -2449,7 +2449,7 @@ button.nfo-feed-title {
 
 /* --- Timeline: dragging and dependencies --------------------------------- */
 
-.nfo-timeline-editable { cursor: grab; touch-action: none; user-select: none; }
+.nfo-timeline-editable { cursor: grab; touch-action: pan-y; user-select: none; }
 .nfo-timeline-resize-start,
 .nfo-timeline-resize-end {
 	position: absolute;
@@ -2461,6 +2461,11 @@ button.nfo-feed-title {
 }
 .nfo-timeline-resize-start { left: 0; }
 .nfo-timeline-resize-end { right: 0; }
+/* As on a column edge, but never so wide that a short bar cannot be moved. */
+@media (pointer: coarse) {
+	.nfo-timeline-resize-start,
+	.nfo-timeline-resize-end { width: min(16px, 30%); }
+}
 .nfo-timeline-conflict { outline: 2px solid var(--text-error); outline-offset: -2px; }
 .nfo-dep-layer { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
 .nfo-dep-arrow { fill: none; stroke: var(--nfo-muted); stroke-width: 1.5; }
