@@ -66,6 +66,8 @@ export interface SurfaceState {
 	camera?: Camera;
 	/** Which place search is the newest, so an older answer cannot move the map. */
 	searchTurn?: number;
+	/** What the last place search said, kept so a map drawn again still says it. */
+	searchNote?: string;
 	/** The map drawn last, so a search can tell whether the one it started from is still on screen. */
 	mapDrawn?: object;
 	/** A dashboard's panels, kept so their own state survives a redraw. */

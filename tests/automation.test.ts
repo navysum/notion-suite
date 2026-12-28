@@ -291,6 +291,34 @@ test("the editor adds a condition and an action to a rule, and saves them", asyn
 	assert.equal(saved, 1);
 });
 
+test("a condition on a checkbox is checked or unchecked, never empty", async () => {
+	const schema = tasks([
+		rule({ id: "r1" }),
+		rule({ id: "r2", only: [{ property: "archived", is: "" }] }),
+	]);
+	const vault = fakeVault([schema]);
+	openModals.length = 0;
+	new AutomationModal(vault.app as never, vault.store, vault.store.get("tasks")!, () => undefined).open();
+	const body = (currentModal() as unknown as { contentEl: HTMLElement }).contentEl;
+
+	click(all(body, ".nfo-automation-add").find((el) => el.textContent?.startsWith("+ Only if")));
+	choose(all(body, ".nfo-automation-sub")[0].querySelectorAll("select")[0] as HTMLElement, "archived");
+	const values = (line: HTMLElement) => [...(line.querySelectorAll("select")[2] as HTMLSelectElement).options].map((o) => o.value);
+	const chosen = all(body, ".nfo-automation-sub")[0];
+	assert.deepEqual(values(chosen), ["true", "false"], "there is no empty box to be");
+	assert.equal((chosen.querySelectorAll("select")[2] as HTMLSelectElement).value, "false");
+
+	// A rule saved with the old "empty" meant an unticked box, and still does.
+	const saved = all(body, ".nfo-automation-sub").find((line) => line !== chosen && line.textContent?.includes("only if"));
+	assert.equal((saved!.querySelectorAll("select")[2] as HTMLSelectElement).value, "false");
+
+	pressButton("Save");
+	await flush();
+	const [first, second] = vault.store.get("tasks")!.automations!;
+	assert.deepEqual(first.only, [{ property: "archived", is: "false" }]);
+	assert.deepEqual(second.only, [{ property: "archived", is: "false" }]);
+});
+
 test("the editor shows a saved rule's conditions and actions, and removes them", async () => {
 	const schema = tasks([
 		rule({ id: "r1", only: [{ property: "priority", is: "High", not: true }], also: [{ set: "owner", to: "Pat" }] }),
@@ -376,6 +404,28 @@ test("through the store, a condition reads the row as it is shown, not as it is 
 	assert.equal(await fires([{ property: "tags", is: "b" }], { tags: "a, b" }), true);
 	assert.equal(await fires([{ property: "gone", is: "High", not: true }], {}), false, "a deleted property stops the rule");
 	assert.equal(await fires([{ property: "gone", is: "" }], {}), false);
+});
+
+test("through the store, a condition on a relation reads the titles, however the links are written", async () => {
+	const fires = async (only: Automation["only"], held: unknown) => {
+		const s = tasks([rule({ becomes: "", only, set: "owner", to: "Pat" })]);
+		s.properties.push({ id: "project", name: "Project", type: "relation" });
+		const vault = fakeVault([s], { "Tasks/a.md": { status: "Todo", project: held } });
+		await vault.store.setValue(s, "Tasks/a.md", "status", "Done");
+		return vault.frontmatter("Tasks/a.md")!.owner === "Pat";
+	};
+	assert.equal(await fires([{ property: "project", is: "Alpha" }], "[[Alpha]]"), true, "a link with no path");
+	assert.equal(await fires([{ property: "project", is: "Alpha" }], ["[[Projects/Alpha|a]]"]), true, "a link with a path");
+	assert.equal(await fires([{ property: "project", is: "Alpha", not: true }], ["[[Alpha]]"]), false);
+	assert.equal(await fires([{ property: "project", is: "Alpha" }], "Alpha, Beta"), true, "two titles");
+	assert.equal(await fires([{ property: "project", is: "Beta", not: true }], "Alpha"), true);
+});
+
+test("through the store, a condition on a computed property stops the rule", async () => {
+	const s = tasks([rule({ becomes: "", only: [{ property: "total", is: "1", not: true }], set: "owner", to: "Pat" })]);
+	const vault = fakeVault([s], { "Tasks/a.md": { status: "Todo" } });
+	await vault.store.setValue(s, "Tasks/a.md", "status", "Done");
+	assert.equal(vault.frontmatter("Tasks/a.md")!.owner, undefined, "a guess is not a condition");
 });
 
 test("through the store, a rule never writes a unique ID", async () => {

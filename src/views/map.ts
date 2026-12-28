@@ -281,9 +281,17 @@ export function renderMap(
 		const go = finder.createEl("button", { text: "Find", attr: { "aria-label": "Find place", title: "Find place" } });
 		const note = finder.createDiv();
 		const say = (text: string) => {
+			state.searchNote = text;
+			// This box is gone if the map was drawn again; the one on screen shows it.
+			if (state.mapDrawn !== drawn) return ctx.refresh();
 			note.empty();
 			note.createDiv({ cls: "nfo-map-note nfo-map-search-note", text });
 		};
+		const clear = () => {
+			state.searchNote = undefined;
+			note.empty();
+		};
+		if (state.searchNote) say(state.searchNote);
 		const lookUp = async (query: string) => {
 			const access = ctx.map;
 			if (!access?.find) return;
@@ -298,7 +306,7 @@ export function renderMap(
 				if (turn !== state.searchTurn) return;
 				const place = firstPlace(answer);
 				if (!place) return say(`No place found for “${query}”.`);
-				note.empty();
+				clear();
 				state.camera = { ...place, zoom: Math.min(14, MAX_ZOOM) };
 				// A map drawn again since is the one on screen, and has to be drawn again.
 				if (state.mapDrawn === drawn) draw();
@@ -310,8 +318,8 @@ export function renderMap(
 		const submit = () => {
 			const access = ctx.map;
 			const query = input.value.trim();
+			clear();
 			if (!access?.find || !query) return;
-			note.empty();
 			const host = searchHost(access.prefs.mapSearchUrl);
 			if (!host) return say("The place search address in settings is not a usable https address, so search is off.");
 			if (access.prefs.mapSearchConsent === host) {
@@ -328,7 +336,7 @@ export function renderMap(
 				// The address may have changed while the question was open: ask again if so.
 				submit();
 			});
-			box.createEl("button", { text: "Not now" }).addEventListener("click", () => note.empty());
+			box.createEl("button", { text: "Not now" }).addEventListener("click", clear);
 		};
 		go.addEventListener("click", submit);
 		input.addEventListener("keydown", (evt) => {

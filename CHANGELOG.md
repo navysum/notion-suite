@@ -66,14 +66,22 @@ This project follows [Semantic Versioning](https://semver.org/).
   extra actions too, where before they stayed in the live rule. A new condition's or
   action's value starts as something its property can hold, not the word *today*. A
   condition is read as the table shows the note (no key is an unticked box, `a, b` is two
-  tags), and a condition on a property that was deleted stops the rule. A rule never
+  tags, a relation is the titles of its links, however they are written), and a
+  condition on a property that was deleted, or on a computed one, stops the rule. A
+  condition on a checkbox is checked or unchecked: "empty" is no longer offered, and a
+  rule saved with it now reads as unchecked, which is what it meant. A rule never
   writes a unique ID. Undo no longer sets rules off, so putting a Status back cannot make
   a rule clear another property.
-- **Dragging a card from one board onto another database's board** on a dashboard no
-  longer writes the column's name into the card's note.
+- **Dragging a card from one board onto another board** on a dashboard, with a mouse or
+  a finger, no longer writes the column's name into the card's note. The same goes for
+  a card dragged onto a Bases board from another pane.
+- **A place search that finds nothing, or cannot reach its server,** says so even when
+  the map was drawn again meanwhile, and agreeing to the question with the search box
+  emptied closes it instead of leaving it open.
 - **The first edit to a note that had no properties at all can be undone.**
 - **A synced block's editor** keeps text typed while a save is under way, instead of
-  closing over it.
+  closing over it, and writes only what was sent, so the next save is not taken for a
+  clash with the first.
 - **A dashboard panel's `database: 2024`** is read as a name instead of being dropped.
 - **Formulas.** A list now weighs its text as well as its items toward the limit, and an
   answer longer than 100,000 characters is an empty cell like any other past the cap.

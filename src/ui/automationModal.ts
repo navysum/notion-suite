@@ -195,7 +195,7 @@ export class AutomationModal extends Modal {
 		link("+ Only if…", () => {
 			const first = this.watchable()[0];
 			if (!first) return;
-			rule.only = [...(rule.only ?? []), { property: first.id, is: "" }];
+			rule.only = [...(rule.only ?? []), { property: first.id, is: this.blankIs(first.id) }];
 			this.draw();
 		});
 		link("+ Also set…", () => {
@@ -216,7 +216,7 @@ export class AutomationModal extends Modal {
 		property.value = condition.property;
 		property.addEventListener("change", () => {
 			condition.property = property.value;
-			condition.is = "";
+			condition.is = this.blankIs(property.value);
 			this.draw();
 		});
 
@@ -229,7 +229,9 @@ export class AutomationModal extends Modal {
 		const prop = this.schema.properties.find((p) => p.id === condition.property);
 		if (prop?.options?.length || prop?.type === "checkbox") {
 			const is = line.createEl("select", { cls: "nfo-filter-value" });
-			is.createEl("option", { text: CONDITION_WORDS.empty }).value = "";
+			// A box is ticked or not: it is never empty, so there is no such choice.
+			if (prop.type !== "checkbox") is.createEl("option", { text: CONDITION_WORDS.empty }).value = "";
+			else if (condition.is === "") condition.is = "false";
 			const choices = prop.type === "checkbox" ? ["true", "false"] : prop.options?.map((o) => o.name) ?? [];
 			for (const choice of choices) {
 				is.createEl("option", { text: prop.type === "checkbox" ? (choice === "true" ? "checked" : "unchecked") : choice }).value = choice;
@@ -276,6 +278,11 @@ export class AutomationModal extends Modal {
 	}
 
 	/** What a rule writes into a property until it is told otherwise, so the control shows what is stored. */
+	/** What a new condition on this property starts as: "empty", which for a box is unticked. */
+	private blankIs(propertyId: string): string {
+		return this.schema.properties.find((p) => p.id === propertyId)?.type === "checkbox" ? "false" : "";
+	}
+
 	private defaultTo(propertyId: string): string {
 		const target = this.schema.properties.find((p) => p.id === propertyId);
 		if (target?.type === "date") return "today";

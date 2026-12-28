@@ -517,6 +517,37 @@ test("an answer that arrives after the map was drawn again still moves the map, 
 	assert.notEqual(all(container, ".nfo-map-pin").map((pin) => pin.style.top).join(), before, "the map on screen moved");
 });
 
+test("a miss or a failure that arrives after the map was drawn again is still said", async () => {
+	for (const [settle_, expected] of [
+		[(done: { resolve: (v: unknown) => void; reject: (e: Error) => void }) => done.resolve([]), /No place found for “Paris”/],
+		[(done: { resolve: (v: unknown) => void; reject: (e: Error) => void }) => done.reject(new Error("offline")), /could not be reached/],
+	] as const) {
+		let done!: { resolve: (v: unknown) => void; reject: (e: Error) => void };
+		const { container, ctx } = mount({}, rows, { mapSearchConsent: "nominatim.openstreetmap.org" },
+			() => new Promise((resolve, reject) => (done = { resolve, reject })));
+		type(container.querySelector(".nfo-map-search"), "Paris");
+		click(button(container, "Find place"));
+		ctx.refresh();
+		settle_(done);
+		await settle(5);
+		assert.match(container.querySelector(".nfo-map-search-note")?.textContent ?? "", expected);
+	}
+});
+
+test("agreeing to the question with the search box emptied closes the question", async () => {
+	const asked: string[] = [];
+	const { container, map } = mount({}, rows, {}, async (url) => (asked.push(url), []));
+	const input = container.querySelector<HTMLInputElement>(".nfo-map-search")!;
+	type(input, "Paris");
+	click(button(container, "Find place"));
+	type(input, "");
+	click(all(container, ".nfo-map-search-consent button").find((b) => b.textContent === "Search"));
+	await settle(5);
+	assert.deepEqual(asked, [], "nothing to search for");
+	assert.equal(container.querySelector(".nfo-map-search-consent"), null, "the question is not left open");
+	assert.equal(map!.prefs.mapSearchConsent, "nominatim.openstreetmap.org", "the yes still counts");
+});
+
 test("a point with a height is still a place", () => {
 	assert.deepEqual(firstPlace({ features: [{ geometry: { coordinates: [2.35, 48.85, 35] } }] }), { lat: 48.85, lng: 2.35 });
 	assert.equal(firstPlace({ features: [{ geometry: { coordinates: [2.35] } }] }), null);

@@ -13,7 +13,7 @@ import { keepTime, reminderClash, reminderKeyFor } from "./reminder";
 import { RowResolver } from "./resolve";
 import { csvFileName, rowsToCsv } from "./csv";
 import { nextDateFor, parseRecurrence } from "./recur";
-import { indexLinks, linkChange, linkEntries, linkFor, linkTitles, mirrored, pathLink, resolveLink } from "./relations";
+import { indexLinks, linkChange, linkEntries, linkFor, linkNames, linkTitles, mirrored, pathLink, resolveLink } from "./relations";
 import { actionsOf, firedBy, resolveValue } from "./automation";
 import { autoColor } from "../utils/dom";
 import { asText, linkTarget } from "../utils/text";
@@ -511,17 +511,21 @@ export class DatabaseStore extends Events {
 		before: unknown,
 		after: unknown
 	): Promise<void> {
-		const relation = schema.properties.find((p) => p.id === propertyId)?.type === "relation";
+		const edited = schema.properties.find((p) => p.id === propertyId);
+		const relation = edited?.type === "relation";
 		const reads = relation ? linkTitles(after) : after;
-		// A condition sees the row as the edit leaves it, a relation by its titles.
+		// A condition sees the row as the edit leaves it, as the table shows it:
+		// no key is an unticked box, "a, b" is two tags, a link is its title.
 		const read = (id: string): unknown => {
 			const value = id === propertyId ? after : this.readRaw(file, id);
 			const prop = schema.properties.find((p) => p.id === id);
-			// As the table shows it: no key is an unticked box, and "a, b" is two tags.
 			if (!prop) return undefined;
-			return prop.type === "relation" ? linkTitles(value) : coerce(prop, value);
+			const shown = coerce(prop, value);
+			return prop.type === "relation" ? linkNames(shown as unknown[]) : shown;
 		};
-		const known = (id: string) => schema.properties.some((p) => p.id === id);
+		// A computed property is not stored, so what is read for it is a guess.
+		const known = (id: string) =>
+			schema.properties.some((p) => p.id === id && !DERIVED_TYPES.includes(p.type));
 		const rules = firedBy(schema.automations, propertyId, before, after, reads, read, known);
 		if (rules.length === 0) return;
 

@@ -274,7 +274,7 @@ export class SyncedBlocks {
 		const submit = () => {
 			const sent = draft.text;
 			runDetached("save that synced block", async () => {
-				if (!(await this.save(path, draft))) return showTheirs();
+				if (!(await this.save(path, draft, sent))) return showTheirs();
 				// What was typed while it saved is not saved yet: keep the box for it.
 				if (draft.text !== sent) draft.base = sent;
 				else close();
@@ -305,7 +305,7 @@ export class SyncedBlocks {
 	}
 
 	/** Write a draft to its original. False when nothing was written. */
-	private async save(path: string, draft: Draft): Promise<boolean> {
+	private async save(path: string, draft: Draft, sent: string): Promise<boolean> {
 		const file = this.store.getFile(path);
 		if (!file) {
 			new Notice("The original of this synced block is gone. Your text is still here.");
@@ -314,7 +314,7 @@ export class SyncedBlocks {
 		let written = true;
 		await this.app.vault.process(file, (data) => {
 			const { head, body } = splitNote(data);
-			const text = tidy(draft.text);
+			const text = tidy(sent);
 			// Blank lines around the text are not an edit worth stopping for.
 			written = tidy(body) === tidy(draft.base) || tidy(body) === text;
 			if (!written) {

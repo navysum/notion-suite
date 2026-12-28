@@ -96,6 +96,14 @@ export function linkTitles(value: unknown): unknown {
 	return Array.isArray(value) ? (value as unknown[]).map(one) : one(value);
 }
 
+/**
+ * The notes a relation cell names, each by its bare title, for a rule's
+ * condition: `[[Alpha]]`, `[[Projects/Alpha|a]]` and `Alpha` all read Alpha.
+ */
+export function linkNames(list: unknown[]): string[] {
+	return list.map((link) => withoutExtension(linkTarget(link)).split("/").pop() ?? "").filter((name) => name !== "");
+}
+
 export interface LinkChange<T> {
 	/** Notes linked by this edit that were not linked before. */
 	added: T[];

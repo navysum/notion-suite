@@ -296,6 +296,84 @@ test("a card from another database dropped on this board writes nothing", async 
 	assert.deepEqual(written, []);
 });
 
+/**
+ * The same by finger: a card is moved with the board it was pressed on, so a
+ * drop onto the column of another board has to be refused here too.
+ */
+test("a card dragged by finger onto another board writes nothing", async () => {
+	const { store, written } = fakeStore(family());
+	const first = host();
+	const second = host();
+	document.body.appendChild(first);
+	document.body.appendChild(second);
+	const make = (container: HTMLElement, tasks: DatabaseStore) => {
+		const ctx = {
+			app: { workspace: fakeWorkspace([]).workspace },
+			store: tasks,
+			schema,
+			sourcePath: "Note.md",
+			refresh: () => undefined,
+		} as unknown as ViewContext;
+		renderDatabaseView(container, ctx, board);
+	};
+	make(first, store);
+	make(second, fakeStore([row("Other", { status: "Todo" })]).store);
+
+	const card = all(first, ".nfo-card").find((el) => el.textContent?.includes("Launch"));
+	assert.ok(card, "no card to drag");
+	const doneElsewhere = all(second, ".nfo-board-column")
+		.find((col) => col.textContent?.startsWith("Todo"))
+		?.querySelector(".nfo-board-cards");
+	assert.ok(doneElsewhere, "no column on the other board");
+	(document as unknown as { elementFromPoint: () => Element | null }).elementFromPoint = () => doneElsewhere;
+
+	const pointer = (el: Element | Document, type: string, x: number) => {
+		const evt = new Event(type, { bubbles: true, cancelable: true });
+		Object.assign(evt, { clientX: x, clientY: 0, pointerType: "touch", pointerId: 1, button: 0 });
+		el.dispatchEvent(evt);
+	};
+	pointer(card, "pointerdown", 0);
+	await new Promise((resolve) => setTimeout(resolve, 600));
+	pointer(document, "pointermove", 60);
+	pointer(document, "pointerup", 60);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.deepEqual(written, []);
+});
+
+test("a card dragged by finger to a column of its own board still moves", async () => {
+	const { store, written } = fakeStore(family());
+	const container = host();
+	document.body.appendChild(container);
+	const ctx = {
+		app: { workspace: fakeWorkspace([]).workspace },
+		store,
+		schema,
+		sourcePath: "Note.md",
+		refresh: () => undefined,
+	} as unknown as ViewContext;
+	renderDatabaseView(container, ctx, board);
+	const card = all(container, ".nfo-card").find((el) => el.textContent?.includes("Launch"));
+	const done = all(container, ".nfo-board-column")
+		.find((col) => col.textContent?.startsWith("Done"))
+		?.querySelector(".nfo-board-cards");
+	assert.ok(card && done);
+	(document as unknown as { elementFromPoint: () => Element | null }).elementFromPoint = () => done;
+	const pointer = (el: Element | Document, type: string, x: number) => {
+		const evt = new Event(type, { bubbles: true, cancelable: true });
+		Object.assign(evt, { clientX: x, clientY: 0, pointerType: "touch", pointerId: 1, button: 0 });
+		el.dispatchEvent(evt);
+	};
+	pointer(card, "pointerdown", 0);
+	await new Promise((resolve) => setTimeout(resolve, 600));
+	pointer(document, "pointermove", 60);
+	pointer(document, "pointerup", 60);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.deepEqual(
+		written.map((w) => `${w.path}:${w.property}=${String(w.value)}`),
+		["Databases/Tasks/Launch.md:status=Done"]
+	);
+});
+
 /* ---------------------------------------------------------- bulk delete */
 
 const bulkTable: ViewConfig = { type: "table", db: "Tasks" } as unknown as ViewConfig;

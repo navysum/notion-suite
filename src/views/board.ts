@@ -480,6 +480,9 @@ function renderCard(
 			const column = closestMatch(list, ".nfo-board-column");
 			const target = column?.getAttribute("data-group-key");
 			if (!list || target === null || target === undefined || !groupProp) return;
+			// Only this board's own columns: another board's column names a value
+			// of another property, perhaps of another database.
+			if (closestMatch(list, ".nfo-board") !== closestMatch(card, ".nfo-board")) return;
 
 			// Dropped onto a card: land beside it, so reordering works by
 			// finger too. Onto the column's empty space: land at the end.

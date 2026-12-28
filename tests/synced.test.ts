@@ -531,3 +531,29 @@ test("text typed while a save is under way is kept, not closed over", async () =
 	assert.equal(v.contents.get(ORIGINAL), `${HEAD}10 to 6, and then more\n`);
 	assert.ok(!area.isConnected);
 });
+
+/** Obsidian reads the file before it calls back, so there is time to type in between. */
+test("text typed as a save starts is not written, nor taken for a conflict later", async () => {
+	const v = vault({ [ORIGINAL]: `${HEAD}9 to 5\n`, "A.md": "" });
+	const embed = v.copy("A.md");
+	v.synced.decorate(embed);
+	const process = v.app.vault.process;
+	v.app.vault.process = async (file: TFile, change: (data: string) => string) => {
+		await settle(20);
+		await process(file, change);
+	};
+	dblclick(embed.querySelector(".markdown-embed-content")!);
+	await settle(5);
+	const area = embed.querySelector("textarea")!;
+	type(area, "one");
+	press(area, "Enter", { ctrlKey: true });
+	type(area, "one two");
+	await settle(60);
+	assert.equal(v.contents.get(ORIGINAL), `${HEAD}one\n`, "only what was sent is written");
+	assert.ok(area.isConnected, "the box stays for what came after");
+	type(area, "one two three");
+	press(area, "Enter", { ctrlKey: true });
+	await settle(60);
+	assert.equal(v.contents.get(ORIGINAL), `${HEAD}one two three\n`);
+	assert.ok(!area.isConnected, "the second save was not a conflict with the first");
+});
