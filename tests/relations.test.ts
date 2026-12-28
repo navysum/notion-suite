@@ -12,85 +12,62 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { diffLinks, hasLink, linkList, withLink, withoutLink } from "../src/db/relations";
+import { firedBy } from "../src/db/automation";
+import { runFormula } from "../src/db/formula";
+import { indexLinks, linkChange, linkFor, linkTitles, mirrored, resolveLink } from "../src/db/relations";
+import { compareValues } from "../src/db/value";
 
-test("a relation cell reads as the titles it points at", () => {
-	assert.deepEqual(linkList(["Alpha", "Beta"]), ["Alpha", "Beta"]);
-	assert.deepEqual(linkList("Alpha"), ["Alpha"]);
-	assert.deepEqual(linkList(null), []);
-	assert.deepEqual(linkList([]), []);
+const note = (path: string) => ({ path });
+const title = (n: { path: string }) => n.path.split("/").pop()!.replace(/\.md$/, "");
+const index = (...paths: string[]) => indexLinks(paths.map(note), title);
+const paths = (notes: { path: string }[]) => notes.map((n) => n.path);
+const abc = index("T/Alpha.md", "T/Beta.md", "T/Gamma.md");
+const link = (current: unknown, name: string, linked = true) =>
+	mirrored(current, abc, note(`T/${name}.md`), [], name, linked);
+
+test("titles, wikilinks, aliases, headings and paths all find their note", () => {
+	for (const written of ["Alpha", "alpha", "[[Alpha]]", "[[Alpha|first]]", "[[Alpha#Scope]]", "T/Alpha", "[[T/Alpha.md]]", "[[/T/Alpha]]"]) {
+		assert.deepEqual(paths(resolveLink(abc, written)), ["T/Alpha.md"], written);
+	}
+	for (const nothing of [null, undefined, "", {}, "Alph", "Other/Alpha"]) {
+		assert.deepEqual(resolveLink(abc, nothing), []);
+	}
 });
 
-test("wikilinks, aliases and headings all read as the note they name", () => {
-	assert.deepEqual(linkList(["[[Alpha]]", "[[Beta|the second]]", "[[Gamma#Scope]]"]), [
-		"Alpha",
-		"Beta",
-		"Gamma",
-	]);
+test("a shared title could mean either note, a path only one", () => {
+	const two = index("P/A/Launch.md", "P/B/Launch.md", "Old/P/A/Launch.md");
+	assert.equal(resolveLink(two, "Launch").length, 3);
+	assert.deepEqual(paths(resolveLink(two, "[[P/A/Launch]]")), ["P/A/Launch.md"], "a deeper folder ending the same way got in");
+	assert.deepEqual(paths(resolveLink(two, "B/Launch")), ["P/B/Launch.md"]);
 });
 
-/** The same note listed twice is one link, not two. */
-test("a duplicate entry counts once", () => {
-	assert.deepEqual(linkList(["Alpha", "[[Alpha]]", "alpha"]), ["Alpha"]);
+test("a link is a plain title until two notes share it", () => {
+	assert.equal(linkFor(abc, note("T/Alpha.md"), "Alpha"), "Alpha");
+	const two = index("Launch.md", "P/B/Launch.md");
+	assert.equal(linkFor(two, note("P/B/Launch.md"), "Launch"), "[[P/B/Launch]]");
+	const top = linkFor(two, note("Launch.md"), "Launch");
+	assert.deepEqual(paths(resolveLink(two, top)), ["Launch.md"], "a note at the top of the vault was not told apart");
 });
 
-test("a diff says what was linked and what was let go", () => {
-	const change = diffLinks(["Alpha", "Beta"], ["Beta", "Gamma"]);
-	assert.deepEqual(change.added, ["Gamma"]);
-	assert.deepEqual(change.removed, ["Alpha"]);
+test("a change says what was linked and what was let go", () => {
+	const change = linkChange(abc, ["Alpha", "Beta"], ["Beta", "Gamma"]);
+	assert.deepEqual([paths(change.added), paths(change.removed)], [["T/Gamma.md"], ["T/Alpha.md"]]);
+	assert.deepEqual(linkChange(abc, null, ["Alpha"]).added.length, 1);
+	assert.deepEqual(linkChange(abc, "Alpha", null).removed.length, 1);
+	const same = linkChange(abc, ["Alpha"], ["[[T/Alpha]]"]);
+	assert.deepEqual(same, { added: [], removed: [] }, "rewriting a link another way was read as a change");
 });
 
-test("changing nothing produces no work", () => {
-	const change = diffLinks(["Alpha"], ["[[Alpha]]"]);
-	assert.deepEqual(change.added, []);
-	assert.deepEqual(change.removed, [], "rewriting a link as a wikilink was read as a change");
-});
-
-test("linking the first one, and unlinking the last", () => {
-	assert.deepEqual(diffLinks(null, ["Alpha"]).added, ["Alpha"]);
-	assert.deepEqual(diffLinks(["Alpha"], null).removed, ["Alpha"]);
-});
-
-/**
- * The other side of a relation is somebody's note. Adding to it must not
- * rewrite how they chose to write what is already there.
- */
+/** The other side is somebody's note: what is already there stays as written. */
 test("mirroring preserves how the existing entries were written", () => {
-	const current = ["[[Alpha]]", "Beta"];
-	assert.deepEqual(withLink(current, "Gamma"), ["[[Alpha]]", "Beta", "Gamma"]);
-	assert.deepEqual(withoutLink(current, "Beta"), ["[[Alpha]]"]);
-	assert.deepEqual(withoutLink(current, "Alpha"), ["Beta"], "a wikilink was not matched");
-});
-
-test("adding a link that is already there changes nothing", () => {
-	assert.deepEqual(withLink(["[[Alpha]]"], "Alpha"), ["[[Alpha]]"]);
-	assert.deepEqual(withLink(["Alpha"], "alpha"), ["Alpha"], "case was treated as a different note");
-});
-
-test("removing a link that is not there changes nothing", () => {
-	assert.deepEqual(withoutLink(["Alpha"], "Beta"), ["Alpha"]);
-	assert.deepEqual(withoutLink(null, "Beta"), []);
-});
-
-test("a single value, not a list, is handled either way", () => {
-	assert.deepEqual(withLink("Alpha", "Beta"), ["Alpha", "Beta"]);
-	assert.deepEqual(withoutLink("Alpha", "Alpha"), []);
-});
-
-/** Used to skip a write that would change nothing, and so a visible flicker. */
-test("hasLink answers without caring how the link was written", () => {
-	assert.equal(hasLink(["[[Alpha|an alias]]"], "Alpha"), true);
-	assert.equal(hasLink(["Alpha"], "ALPHA"), true);
-	assert.equal(hasLink(["Alpha"], "Alph"), false);
-	assert.equal(hasLink(null, "Alpha"), false);
-});
-
-/** A round trip: link, then unlink, and the note is as it started. */
-test("linking and unlinking leaves the list where it began", () => {
-	const start: unknown[] = ["[[Alpha]]"];
-	const linked = withLink(start, "Beta");
-	const unlinked = withoutLink(linked, "Beta");
-	assert.deepEqual(unlinked, start);
+	const current = ["[[Alpha]]", "Beta", "Not a row"];
+	assert.deepEqual(link(current, "Gamma"), [...current, "Gamma"]);
+	assert.deepEqual(link(link(current, "Gamma"), "Gamma", false), current);
+	assert.deepEqual(link(current, "Alpha"), current);
+	assert.deepEqual(link(current, "Alpha", false), ["Beta", "Not a row"]);
+	assert.deepEqual(link("Alpha", "Beta"), ["Alpha", "Beta"]);
+	assert.deepEqual(link("Alpha", "Alpha", false), []);
+	assert.deepEqual(link(null, "Beta", false), []);
 });
 
 /* ------------------------------------------------- writing the other side */
@@ -254,42 +231,104 @@ test("mirroring adds to the other side rather than replacing it", async () => {
 	assert.deepEqual(files["Projects/Launch.md"].tasks, ["Something else", "Ship it"]);
 });
 
-/* ------------------------------------------------- the title may be a link */
+/* --------------------------------------------- notes that share a title, #4 */
 
-/**
- * Found by fuzzing: these compared a normalised entry against a **raw** title,
- * so passing `[[Zeta]]` appended it and then could never match it again — the
- * link went in and could not be taken out. Today's only caller passes a plain
- * basename, so nothing was broken in the field, but a function that accepts a
- * title should not care how that title was written.
- */
-test("a wikilink passed as the title behaves like the plain name", () => {
-	assert.deepEqual(withLink(["Alpha"], "[[Zeta]]"), ["Alpha", "[[Zeta]]"]);
-	assert.deepEqual(withoutLink(["Alpha", "[[Zeta]]"], "[[Zeta]]"), ["Alpha"]);
-	assert.deepEqual(withoutLink(["Alpha", "Zeta"], "[[Zeta]]"), ["Alpha"]);
-	assert.equal(hasLink(["Alpha"], "[[Alpha]]"), true);
-	assert.equal(hasLink(["[[Alpha]]"], "Alpha"), true);
+test("a link to one of two same-name projects tells that one", async () => {
+	const { store, files, writes } = vault({
+		"Tasks/Action.md": {},
+		"Projects/A/Launch.md": {},
+		"Projects/B/Launch.md": {},
+	});
+	await store.setValue(tasks, "Tasks/Action.md", "project", ["[[Projects/B/Launch]]"]);
+	assert.deepEqual(files["Projects/B/Launch.md"].tasks, ["Action"]);
+	assert.equal(files["Projects/A/Launch.md"].tasks, undefined, "the first one was told instead");
+
+	await store.setValue(tasks, "Tasks/Action.md", "project", ["[[Projects/A/Launch|the first]]"]);
+	assert.deepEqual(files["Projects/A/Launch.md"].tasks, ["Action"]);
+	assert.equal(files["Projects/B/Launch.md"].tasks, undefined);
+
+	writes.length = 0;
+	await store.setValue(tasks, "Tasks/Action.md", "project", ["Launch"]);
+	assert.ok(!writes.includes("Projects/B/Launch.md"), "a title that could mean either was guessed at");
 });
 
-test("adding a link twice adds it once, however each was written", () => {
-	const once = withLink(["Alpha"], "[[Zeta]]");
-	assert.deepEqual(withLink(once, "Zeta"), once);
-	assert.deepEqual(withLink(once, "[[Zeta|an alias]]"), once);
+test("two same-name tasks each keep their own link", async () => {
+	const { store, files } = vault({
+		"Tasks/A/Action.md": {},
+		"Tasks/B/Action.md": {},
+		"Projects/Launch.md": {},
+	});
+	await store.setValue(tasks, "Tasks/A/Action.md", "project", ["Launch"]);
+	await store.setValue(tasks, "Tasks/B/Action.md", "project", ["Launch"]);
+	assert.deepEqual(files["Projects/Launch.md"].tasks, ["[[Tasks/A/Action]]", "[[Tasks/B/Action]]"]);
+
+	await store.setValue(tasks, "Tasks/A/Action.md", "project", []);
+	assert.deepEqual(files["Projects/Launch.md"].tasks, ["[[Tasks/B/Action]]"], "unlinking one took the other with it");
 });
 
-/** An empty or meaningless title must not match everything, or remove it. */
-test("an empty title is not a link", () => {
-	assert.deepEqual(withLink(["Alpha"], ""), ["Alpha"]);
-	assert.deepEqual(withoutLink(["Alpha"], ""), ["Alpha"]);
-	assert.deepEqual(withoutLink(["Alpha"], "[[]]"), ["Alpha"]);
-	assert.equal(hasLink(["Alpha"], ""), false);
+/** What 1.8.2 and earlier wrote: one title standing for both. */
+test("a collapsed entry from an older version is spelled out, not lost", async () => {
+	const start = () => ({
+		"Tasks/A/Action.md": { project: ["Launch"] },
+		"Tasks/B/Action.md": { project: ["Launch"] },
+		"Tasks/C/Action.md": {},
+		"Projects/Launch.md": { tasks: ["Other", "Action"] },
+	});
+	const one = vault(start());
+	await one.store.setValue(tasks, "Tasks/A/Action.md", "project", []);
+	assert.deepEqual(one.files["Projects/Launch.md"].tasks, ["Other", "[[Tasks/B/Action]]"]);
+
+	const two = vault(start());
+	await two.store.setValue(tasks, "Tasks/C/Action.md", "project", ["Launch"]);
+	assert.deepEqual(two.files["Projects/Launch.md"].tasks, [
+		"Other",
+		"[[Tasks/A/Action]]",
+		"[[Tasks/B/Action]]",
+		"[[Tasks/C/Action]]",
+	]);
 });
 
-/** The property the fuzzer actually checks: add then remove is identity. */
-test("add then remove is identity, for any way of writing the title", () => {
-	for (const title of ["Zeta", "[[Zeta]]", "[[Zeta|alias]]", "[[Zeta#Heading]]", "zeta"]) {
-		const start: unknown[] = ["Alpha", "[[Beta]]"];
-		const round = withoutLink(withLink(start, title), title);
-		assert.deepEqual(linkList(round), linkList(start), `failed for ${title}`);
-	}
+test("a shared title nobody else accounts for is kept when linking", async () => {
+	const { store, files } = vault({
+		"Tasks/A/Action.md": {},
+		"Tasks/B/Action.md": {},
+		"Projects/Launch.md": { tasks: ["Action"] },
+	});
+	await store.setValue(tasks, "Tasks/A/Action.md", "project", ["Launch"]);
+	assert.deepEqual(files["Projects/Launch.md"].tasks, ["Action", "[[Tasks/A/Action]]"]);
+});
+
+test("a database inside another is mirrored by the names of the one linked back to", async () => {
+	const { store, files } = vault({
+		"Tasks/Action.md": { project: ["Launch"] },
+		"Tasks/Sub/Action.md": { project: ["Launch"] },
+		"Projects/Launch.md": { tasks: ["Action"] },
+	});
+	const nested = { ...tasks, id: "nested", folder: "Tasks/Sub" };
+	store.load([tasks, projects, nested]);
+	await store.setValue(nested, "Tasks/Sub/Action.md", "project", []);
+	assert.deepEqual(files["Projects/Launch.md"].tasks, ["[[Tasks/Action]]"]);
+	await store.setValue(nested, "Tasks/Sub/Action.md", "project", ["Launch"]);
+	assert.deepEqual(files["Projects/Launch.md"].tasks, ["[[Tasks/Action]]", "[[Tasks/Sub/Action]]"]);
+});
+
+test("a folder no link can spell falls back to the title", () => {
+	const two = index("P/C# apps/Launch.md", "P/B/Launch.md");
+	assert.equal(linkFor(two, note("P/C# apps/Launch.md"), "Launch"), "Launch");
+});
+
+test("a relative link still finds its note", () => {
+	assert.deepEqual(paths(resolveLink(index("P/A/Launch.md", "P/B/Launch.md"), "[[../B/Launch]]")), ["P/B/Launch.md"]);
+});
+
+test("formulas, sorting and rules read a spelled-out link as its title", () => {
+	const project = tasks.properties[0];
+	const row = { path: "Tasks/T.md", name: "T", values: { project: ["[[Projects/B/Launch|b]]", "Other"] }, file: null as never };
+	assert.equal(runFormula('contains({Project}, "Launch")', row, [project]), true);
+	assert.equal(runFormula("{Project}", row, [project]), "Launch, Other");
+	assert.ok(compareValues(project, ["[[Projects/B/Launch]]"], ["Alpha"]) > 0);
+	const rule = { id: "r", when: "project", becomes: "Launch", set: "x", to: "today" };
+	const after = ["[[Projects/B/Launch]]"];
+	assert.equal(firedBy([rule], "project", [], after, linkTitles(after)).length, 1);
+	assert.equal(linkTitles("[[Launch]]"), "[[Launch]]", "a link without a path was rewritten");
 });

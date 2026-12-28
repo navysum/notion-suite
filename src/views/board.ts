@@ -156,7 +156,7 @@ export function renderBoard(
 			const seed: Record<string, unknown> = {};
 			if (groupProp && group.key !== "") {
 				seed[groupProp.id] =
-					groupProp.type === "multiselect"
+					groupProp.type === "multiselect" || groupProp.type === "relation"
 						? [group.key]
 						: groupProp.type === "checkbox"
 							? group.key === "Checked"
@@ -341,6 +341,9 @@ async function moveCard(
 		value = null;
 	} else if (groupProp.type === "checkbox") {
 		value = targetKey === "Checked";
+	} else if (groupProp.type === "relation") {
+		// A list: a bare string is split at commas, and a folder may have one.
+		value = [targetKey];
 	} else {
 		value = targetKey;
 	}

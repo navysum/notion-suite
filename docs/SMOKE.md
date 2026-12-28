@@ -48,6 +48,16 @@ a database you can afford to be wrong about before trusting it on a real one.
    **Right:** refused with a reason.
    **Wrong:** the row is renamed to "Untitled".
 
+   Two notes that share a title (say `Projects/A/Launch` and `Projects/B/Launch`):
+
+   - Link a task to the second one in the relation picker.
+     **Right:** the picker shows both folders, and only the second project gains
+     the reverse link.
+   - Rename folder `B`, then the note, then put both back.
+     **Right:** the task still points at the same note each time.
+   - Link two tasks that share a title to one project, then unlink one.
+     **Right:** the project still lists the other.
+
 ### 2. Deleting
 
 8. Tick several rows in a table, click **Delete** in the bulk bar.

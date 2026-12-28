@@ -19,8 +19,8 @@ function row(name: string, values: Record<string, unknown>): DatabaseRow {
 
 test("indexByName keeps the first row when two notes share a title", () => {
 	const index = indexByName([row("Alpha", { n: 1 }), row("Alpha", { n: 2 })]);
-	assert.equal(index.size, 1);
-	assert.equal(index.get("alpha")?.values.n, 1);
+	assert.equal(relatedRows("Alpha", index).length, 1);
+	assert.equal(relatedRows("Alpha", index)[0]?.values.n, 1);
 });
 
 test("relatedRows resolves plain titles, wikilinks and aliases", () => {

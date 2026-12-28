@@ -7,7 +7,7 @@ import {
 } from "../types";
 import { isEmpty } from "./value";
 import { parseDate, toISODate } from "../utils/dates";
-import { linkTarget } from "../utils/text";
+import { indexLinks, LinkIndex, resolveLink } from "./relations";
 
 /**
  * Rollups: follow a relation, gather one property off every related row, then
@@ -17,16 +17,9 @@ import { linkTarget } from "../utils/text";
  * lives in `resolve.ts`) so this file stays pure and testable.
  */
 
-/** Index a database's rows by title, for resolving relation values. */
-export function indexByName(rows: DatabaseRow[]): Map<string, DatabaseRow> {
-	const index = new Map<string, DatabaseRow>();
-	for (const row of rows) {
-		// First writer wins, so a duplicate title cannot silently shadow the
-		// row that a relation was originally pointing at.
-		const key = row.name.toLowerCase();
-		if (!index.has(key)) index.set(key, row);
-	}
-	return index;
+/** Index a database's rows by title and path, for resolving relation values. */
+export function indexByName(rows: DatabaseRow[]): LinkIndex<DatabaseRow> {
+	return indexLinks(rows, (row) => row.name);
 }
 
 /**
@@ -37,7 +30,7 @@ export function indexByName(rows: DatabaseRow[]): Map<string, DatabaseRow> {
  */
 export function relatedRows(
 	relationValue: unknown,
-	index: Map<string, DatabaseRow>
+	index: LinkIndex<DatabaseRow>
 ): DatabaseRow[] {
 	const names = Array.isArray(relationValue)
 		? relationValue.map(String)
@@ -48,10 +41,9 @@ export function relatedRows(
 	const found: DatabaseRow[] = [];
 	const seen = new Set<string>();
 	for (const raw of names) {
-		// Accept `[[Note]]`, `[[Note|alias]]` and a bare title alike.
-		const name = linkTarget(raw);
-		if (!name) continue;
-		const row = index.get(name.toLowerCase());
+		// Accept `[[Note]]`, `[[Note|alias]]` and a bare title alike. A bare title
+		// that several rows share reads as the first of them, as it always has.
+		const row = resolveLink(index, raw)[0];
 		// The same note listed twice is one relation, not two, so a sum over it
 		// must not count the target twice.
 		if (row && !seen.has(row.path)) {
@@ -248,7 +240,7 @@ export function collapse(
 export function computeRollup(
 	def: PropertyDef,
 	relationValue: unknown,
-	index: Map<string, DatabaseRow>
+	index: LinkIndex<DatabaseRow>
 ): unknown {
 	if (!def.rollupRelation || !def.rollupFunction) return null;
 	const rows = relatedRows(relationValue, index);

@@ -11,7 +11,7 @@ import {
 } from "../types";
 import { compareValues, isEmpty } from "./value";
 import { parseDate } from "../utils/dates";
-import { asKey } from "../utils/text";
+import { asKey, linkTarget } from "../utils/text";
 
 export function findProperty(schema: DatabaseSchema, key: string): PropertyDef | undefined {
 	const needle = key.trim().toLowerCase();
@@ -37,7 +37,12 @@ function matchesRule(schema: DatabaseSchema, row: DatabaseRow, rule: FilterRule)
 	}
 
 	if (Array.isArray(actual)) {
-		const list = actual.map(asKey);
+		// A relation answers to its title however the link is written.
+		const list = actual.flatMap((v) =>
+			prop?.type === "relation"
+				? [asKey(v), asKey(linkTarget(v)), asKey(linkTarget(v).split("/").pop())]
+				: [asKey(v)]
+		);
 		const needle = asKey(expected);
 		switch (rule.operator) {
 			case "contains":
@@ -275,7 +280,9 @@ export function groupRows(
 	for (const [key, groupRowsList] of buckets) {
 		// A seeded date bucket nobody landed in is noise, so drop it.
 		if (bucketDates && groupRowsList.length === 0) continue;
-		groups.push({ key, label: key === "" ? "No value" : key, rows: groupRowsList });
+		// The key is what a dropped card gets, so a link keeps its brackets there.
+		const label = prop?.type === "relation" ? linkTarget(key) : key;
+		groups.push({ key, label: label === "" ? "No value" : label, rows: groupRowsList });
 	}
 	// Empty-value column last, mirroring Notion's board layout.
 	groups.sort((a, b) => {

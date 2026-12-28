@@ -1718,6 +1718,8 @@ body.nfo-typography hr {
 	background: var(--background-modifier-active-hover);
 }
 
+.nfo-relation-folder { color: var(--nfo-muted); font-size: 0.85em; }
+
 .nfo-relation-name {
 	flex: 1;
 	overflow: hidden;

@@ -1,5 +1,6 @@
 import { App, Modal, Setting } from "obsidian";
 import { DatabaseRow, DatabaseSchema } from "../types";
+import { indexLinks, linkFor, LinkIndex, resolveLink } from "../db/relations";
 import { linkTarget } from "../utils/text";
 
 /**
@@ -15,7 +16,9 @@ import { linkTarget } from "../utils/text";
  * dialog that discards visible changes on Escape is its own kind of trap.
  */
 export class RelationPickerModal extends Modal {
-	private chosen: Set<string>;
+	/** Row path to the link as it is, or will be, written. A link to no row is kept under its own text. */
+	private chosen = new Map<string, string>();
+	private index: LinkIndex<DatabaseRow>;
 	private search = "";
 	private listEl: HTMLElement | null = null;
 
@@ -27,8 +30,17 @@ export class RelationPickerModal extends Modal {
 		private onDone: (names: string[]) => void
 	) {
 		super(app);
-		// Stored values may be wikilinks; compare on the title they point at.
-		this.chosen = new Set(current.map((name) => linkTarget(name)).filter(Boolean));
+		this.index = indexLinks(rows, (row) => row.name);
+		const found = current.map((link) => resolveLink(this.index, link));
+		const exact = new Set(found.filter((n) => n.length === 1).map(([only]) => only.path));
+		for (const [i, link] of current.entries()) {
+			const title = linkTarget(link);
+			if (!title) continue;
+			// A shared title ticks the first note with it that has no link of its own.
+			const row = found[i].length === 1 ? found[i][0] : found[i].find((n) => !exact.has(n.path));
+			const key = row?.path ?? title;
+			if (!this.chosen.has(key)) this.chosen.set(key, link);
+		}
 	}
 
 	onOpen(): void {
@@ -56,7 +68,7 @@ export class RelationPickerModal extends Modal {
 	}
 
 	onClose(): void {
-		this.onDone([...this.chosen]);
+		this.onDone([...this.chosen.values()]);
 		this.contentEl.empty();
 	}
 
@@ -80,20 +92,32 @@ export class RelationPickerModal extends Modal {
 		// Ticked rows first, so what you have chosen stays in front of you while
 		// you search for the next one.
 		const ordered = [...matches].sort((a, b) => {
-			const on = Number(this.chosen.has(b.name)) - Number(this.chosen.has(a.name));
+			const on = Number(this.chosen.has(b.path)) - Number(this.chosen.has(a.path));
 			return on !== 0 ? on : a.name.localeCompare(b.name);
 		});
 
 		for (const row of ordered) {
 			const item = list.createDiv({ cls: "nfo-relation-item" });
 			const box = item.createEl("input", { type: "checkbox" });
-			box.checked = this.chosen.has(row.name);
+			box.checked = this.chosen.has(row.path);
 			item.createSpan({ cls: "nfo-relation-name", text: row.name });
+			const link = linkFor(this.index, row, row.name);
+			// Two rows with one title look the same without their folders.
+			if (link !== row.name) {
+				const folder = row.path.split("/").slice(0, -1).join("/") || "/";
+				item.createSpan({ cls: "nfo-relation-folder", text: folder });
+			}
 
 			const toggle = (): void => {
-				if (this.chosen.has(row.name)) this.chosen.delete(row.name);
-				else this.chosen.add(row.name);
-				box.checked = this.chosen.has(row.name);
+				// Once edited, a shared title is saved as the note it is shown ticked on.
+				for (const [key, chosen] of this.chosen) {
+					const shared = resolveLink(this.index, chosen);
+					const shown = shared.length > 1 && shared.find((note) => note.path === key);
+					if (shown) this.chosen.set(key, linkFor(this.index, shown, shown.name));
+				}
+				if (this.chosen.has(row.path)) this.chosen.delete(row.path);
+				else this.chosen.set(row.path, link);
+				box.checked = this.chosen.has(row.path);
 				item.toggleClass("nfo-relation-on", box.checked);
 			};
 			item.toggleClass("nfo-relation-on", box.checked);

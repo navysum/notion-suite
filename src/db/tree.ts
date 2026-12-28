@@ -1,5 +1,5 @@
 import { DatabaseRow, DatabaseSchema } from "../types";
-import { linkTarget } from "../utils/text";
+import { indexLinks, resolveLink } from "./relations";
 
 /**
  * Sub-items: rows that name another row as their parent.
@@ -35,16 +35,12 @@ export function buildTree(
 	const parentKey = schema.parentProperty;
 	if (!parentKey) return rows.map((row) => ({ row, depth: 0, hasChildren: false }));
 
-	const byName = new Map<string, DatabaseRow>();
-	for (const row of rows) {
-		if (!byName.has(row.name.toLowerCase())) byName.set(row.name.toLowerCase(), row);
-	}
+	const index = indexLinks(rows, (row) => row.name);
 
 	const children = new Map<string, DatabaseRow[]>();
 	const roots: DatabaseRow[] = [];
 	for (const row of rows) {
-		const parent = linkTarget(row.values[parentKey]).toLowerCase();
-		const parentRow = parent ? byName.get(parent) : undefined;
+		const parentRow = resolveLink(index, row.values[parentKey])[0];
 		if (!parentRow || parentRow.path === row.path) {
 			roots.push(row);
 			continue;

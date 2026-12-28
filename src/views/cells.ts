@@ -5,7 +5,7 @@ import { autoColor, pill } from "../utils/dom";
 import { formatDate, toISODate } from "../utils/dates";
 import { runWrite, ViewContext, openRow } from "./context";
 import { RelationPickerModal } from "../ui/relationModal";
-import { asText, asList } from "../utils/text";
+import { asText, asList, linkTarget } from "../utils/text";
 
 const READ_ONLY: string[] = ["formula", "rollup", "created", "updated", "uniqueid"];
 
@@ -382,7 +382,7 @@ function renderRelation(
 	const linked = Array.isArray(value) ? value.map(String) : [];
 	if (linked.length === 0) wrapper.createSpan({ cls: "nfo-cell-empty", text: "Empty" });
 
-	for (const name of linked) {
+	for (const name of linked.map(linkTarget)) {
 		const chip = wrapper.createSpan({ cls: "nfo-pill nfo-color-blue nfo-relation", text: name });
 		chip.addEventListener("click", (evt) => {
 			evt.stopPropagation();
