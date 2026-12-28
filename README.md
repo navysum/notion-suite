@@ -1062,7 +1062,9 @@ title, sub-items, page content, and nested pages.
   literal rather than a regex. See [Formulas](#formulas).
 - **Permissions, comments and sharing** are Notion-server features with no local
   equivalent.
-- **Dependencies** between rows aren't modelled. Sub-items and repeats are.
+- **The calendar** shows a month at a time, and its entries can't be dragged to another
+  day. The timeline's bars can.
+- **Created by** and **Last edited by** have no equivalent, as a vault has one owner.
 - **The block-level drag handle** isn't reproduced; Obsidian's editor is text-first.
 - **Synced blocks** live in a note of their own, and are edited through an **Edit**
   button rather than by typing straight into a copy.
