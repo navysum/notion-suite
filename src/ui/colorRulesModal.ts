@@ -1,7 +1,7 @@
 import { App, Modal, Setting, setIcon } from "obsidian";
 import { ColorRule, DatabaseSchema, OPTION_COLORS, OptionColor, PropertyDef } from "../types";
 import { findProperty } from "../db/query";
-import { filterToText, parseFilterLines } from "../views/config";
+import { parseFilterLines } from "../views/config";
 import { FilterBuilder } from "./filterBuilder";
 
 /** Edit a view's colour rules. Nothing changes unless Save is pressed. */
@@ -108,8 +108,8 @@ export class ColorRulesModal extends Modal {
 			new FilterBuilder(
 				item.createDiv(),
 				this.schema,
-				filterToText(rule.filter),
-				(text) => (rule.filter = parseFilterLines(text) ?? { conjunction: "and", rules: [] }),
+				rule.filter,
+				(_text, group) => (rule.filter = group),
 				"Colour when"
 			);
 		});

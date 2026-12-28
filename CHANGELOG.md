@@ -52,6 +52,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   It now decides for card covers too, so covers with a web address disappear from
   boards and galleries until you turn it on, under Editing in the settings. Covers
   stored in your vault are not affected.
+- On a database's own page, the tabs did nothing once the view had been switched from
+  the toolbar, or when the page was opened on a saved view.
+- Saving a view after switching it, say from table to board, saved the old kind.
+- The buttons above a view can be reached and pressed from the keyboard.
 
 ## 1.9.0
 

@@ -80,18 +80,19 @@ export class FilterBuilder {
 	constructor(
 		private container: HTMLElement,
 		private schema: DatabaseSchema,
-		initial: string,
-		private onChange: (text: string) => void,
+		initial: string | FilterGroup,
+		/** The text cannot hold every value exactly; the group can. */
+		private onChange: (text: string, group: FilterGroup) => void,
 		private lead = "Show rows where"
 	) {
-		const parsed = parseFilterLines(initial);
+		const parsed = typeof initial === "string" ? parseFilterLines(initial) : structuredClone(initial);
 		this.group = parsed ?? { conjunction: "and", rules: [] };
 		this.nested = this.group.rules.some((node) => isFilterGroup(node));
 		this.draw();
 	}
 
 	private emit(): void {
-		this.onChange(filterToText(this.group.rules.length > 0 ? this.group : undefined));
+		this.onChange(filterToText(this.group.rules.length > 0 ? this.group : undefined), this.group);
 	}
 
 	private draw(): void {
@@ -147,7 +148,7 @@ export class FilterBuilder {
 		area.addEventListener("input", () => {
 			const parsed = parseFilterLines(area.value);
 			this.group = parsed ?? { conjunction: "and", rules: [] };
-			this.onChange(area.value);
+			this.onChange(area.value, this.group);
 		});
 	}
 

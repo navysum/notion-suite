@@ -609,3 +609,28 @@ test("a new row under 'Due is today' gets today's date, not the word", async () 
 	await createInlineRow(ctx, view({ filter: rule("red when Due is today").filter }));
 	assert.equal(seeded.due, day(0));
 });
+
+/** The window once passed conditions around as text, which split this one in two. */
+test("the colour rules window keeps a value holding 'or' in one piece", () => {
+	const filter: FilterGroup = {
+		conjunction: "or",
+		rules: [
+			{ property: "Name", operator: "is", value: "this or that" },
+			{ property: "Name", operator: "is", value: "x" },
+		],
+	};
+	const before = JSON.stringify(filter);
+	const { body, saved } = openRules([{ color: "red", filter }]);
+	const values = all(body, "input.nfo-filter-value") as HTMLInputElement[];
+	assert.deepEqual(values.map((input) => input.value), ["this or that", "x"]);
+	values[1].value = "R or D";
+	values[1].dispatchEvent(new Event("input"));
+	assert.equal(JSON.stringify(filter), before, "nothing changes before Save");
+	pressButton("Save");
+	const rules = saved()!;
+	assert.deepEqual(rules[0].filter.rules.map((rule) => "value" in rule && rule.value), ["this or that", "R or D"]);
+	assert.deepEqual(
+		parseViewBlock(setBlockKey("database: Tasks", "colors", colorRulesValue(rules))).config!.colorRules,
+		rules
+	);
+});
