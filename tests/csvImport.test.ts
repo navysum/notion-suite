@@ -469,6 +469,21 @@ test("the dialog shows a number column's decimal mark and lets it be changed", a
 	assert.equal(vault.frontmatter("Tasks/b.md")?.weight, 2);
 });
 
+test("the decimal mark cannot be changed while the import is running", async () => {
+	const vault = fakeVault([]);
+	openModals.length = 0;
+	new CsvImportModal(vault.app as never, vault.store).open();
+	const rows = ["a;2,00", ...Array.from({ length: 59 }, (_, i) => `r${i};1,250`)];
+	const body = await choose(`Name;Weight\n${rows.join("\n")}`);
+	pressButton("Import");
+	const mark = body.querySelector(".nfo-csv-decimal") as HTMLSelectElement;
+	mark.value = ".";
+	mark.dispatchEvent(new Event("change", { bubbles: true }));
+	await flush(100);
+	const weights = new Set(vault.paths("Tasks").map((path) => vault.frontmatter(path)?.weight));
+	assert.deepEqual([...weights].sort(), [1.25, 2], "the rows were read with two different marks");
+});
+
 test("the dialog says why a file cannot be read, and refuses a taken folder", async () => {
 	const vault = fakeVault([projects()]);
 	openModals.length = 0;

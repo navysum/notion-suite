@@ -218,7 +218,8 @@ export class CsvImportModal extends Modal {
 			[[".", "Decimal point (1,250.5)"], [",", "Decimal comma (1.250,5)"]],
 			column.decimalComma ? "," : ".",
 			(mark) => {
-				column.decimalComma = mark === ",";
+				// Rows already read cannot be read again, so a change now would mix two readings.
+				if (!this.running) column.decimalComma = mark === ",";
 				this.draw();
 			}
 		);

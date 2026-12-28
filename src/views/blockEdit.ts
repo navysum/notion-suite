@@ -92,11 +92,11 @@ export function fence(language: string, body: string): string {
 	return `\`\`\`${language}\n${body.replace(/\n+$/, "")}\n\`\`\``;
 }
 
-/** How far in a line's text starts, a tab counting as four columns. */
+/** How far in a line's text starts. A tab runs on to the next multiple of four. */
 function columns(line: string): number {
 	let width = 0;
 	for (const char of line) {
-		if (char === "\t") width += 4;
+		if (char === "\t") width += 4 - (width % 4);
 		else if (char === " ") width += 1;
 		else break;
 	}

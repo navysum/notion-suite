@@ -786,6 +786,8 @@ test("a list block with no closing fence of its own never reaches a later item's
 	for (const text of [
 		"- ~~~notion-db\n  database: A\n  group: s\n- buy milk\n- ~~~js\n  code()\n  ~~~\n- last",
 		"1. ```notion-db\n   database: A\n2. buy milk\n3. ```js\n   code()\n   ```\n4. last",
+		// A tab runs to the next multiple of four, so two spaces and a tab are four columns, not six.
+		"- a\n    - ~~~notion-db\n      database: A\n  \t- milk\n  \t- ~~~js\n  \t  code\n  \t  ~~~",
 	]) {
 		const { ok, after, said } = await editBlock(text, 0, text.split("\n").length - 1, () => "database: C");
 		assert.equal(after, text);
@@ -799,6 +801,9 @@ test("a list block indented with tabs or more deeply than its fence is still fou
 		"- ```notion-db\n\tdatabase: T\n\tview: board\n  ```\n- last",
 		"- ```notion-db\n    database: T\n    view: board\n  ```\n- last",
 		"\t- ```notion-db\n\t  database: T\n\t  view: board\n\t  ```\n- last",
+		"-\t```notion-db\n\tdatabase: T\n\tview: board\n\t```\n- last",
+		"1.\t```notion-db\n    database: T\n    view: board\n    ```\n2. last",
+		"\t-\t```notion-db\n\t\tdatabase: T\n\t\tview: board\n\t\t```\n- last",
 		"- one\n  ```notion-db\n  database: T\n\n  view: board\n  ```\n- last",
 	]) {
 		const { ok, after } = await editBlock(text, 0, text.split("\n").length - 1);

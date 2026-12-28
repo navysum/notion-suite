@@ -19,7 +19,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   point and a decimal comma before importing.
 - Sorting by a property whose name starts with a dash, such as `-Cost`, worked until
   the view's settings were saved, after which it sorted by a property called
-  `Cost asc`, newest first.
+  `Cost asc`, newest first. A direction written after the name now wins over the dash,
+  so `-Short desc`, meant as the property `Short desc` newest first, now looks for a
+  property called `-Short`. Write `Short desc desc` for that.
 - **A feed could load something from the web while that was switched off.** A post
   with unusual HTML in it, such as a tag split over two lines of a quote or one with
   a stray quote mark, got past the setting "Load covers from the web". A tag that
