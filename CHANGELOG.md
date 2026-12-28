@@ -20,6 +20,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Sorting by a property whose name starts with a dash, such as `-Cost`, worked until
   the view's settings were saved, after which it sorted by a property called
   `Cost asc`, newest first.
+- **A feed could load something from the web while that was switched off.** A post
+  with unusual HTML in it, such as a tag split over two lines of a quote or one with
+  a stray quote mark, got past the setting "Load covers from the web". A tag that
+  cannot be read with certainty is now shown as text if the note holds a web address.
 
 ## 1.10.0
 

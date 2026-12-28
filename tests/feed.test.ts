@@ -271,6 +271,26 @@ test("raw HTML that would load something is shown as text until it is allowed", 
 	}
 });
 
+/** Each of these reached the web in Obsidian 1.15 with web pictures switched off. */
+test("a tag whose end is hard to find is not taken for a harmless one", async () => {
+	for (const tag of [
+		`<div class=a" title=">" style=background:url(//x.example/p.png)>`,
+		`<div class=a' title='>' style=background:url(//x.example/p.png)>`,
+		'> <img\n> src="https://x.example/p.png">',
+		'> <div\r\n> style="background:url(https://x.example/p.png)">',
+		'> <img src="/\n> /x.example/p.png">',
+		'> <img src="ht\n> tps:/\n> /x.example/p.png">',
+		'<div><a:b/x=">"style="background:url(//x.example/p.png)">',
+		'<img %%>%% src="https://x.example/p.png">',
+	]) {
+		const { raw, seen } = await drawn(tag);
+		assert.doesNotMatch(raw, /<(img|div\W+(class|style)|a:b)/, tag);
+		assert.equal(seen, tag);
+	}
+	const harmless = "> <div\n> class='a'>x</div>\n\nif a <b then `Map<string, T[]>` <https://x.example/it's>";
+	assert.equal((await drawn(harmless)).raw, harmless);
+});
+
 test("what is stored in the vault, links and code samples are left as written", async () => {
 	const local = [
 		'![a](Pics/a%20(1).png "t") ![b](<a b.jpg>) ![c](data:image/png;base64,AA//BB) ![[p.png]]',

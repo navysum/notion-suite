@@ -17,6 +17,10 @@ const LINKED_IMAGE = /\[!\[([^[\]]*)\]\([ \t]*((?:[^\s<>()]|\([^\s<>()]*\))*)(?:
 /** A slash, colon or letter written so that only a browser reads it as one. */
 const DISGUISED = /\\|&(#|colon|sol|bsol|tab|newline)/i;
 
+/** A tag, or a link in angle brackets, that can only end at the `>` this stops at. */
+const CLEAR_TAG =
+	/^<(?:[a-z][^\s"'<>=/]*(?:\s+[^\s"'<>=/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>=`]+))?)*\s*\/?|[a-z][a-z0-9+.-]*:[^\s"'<>]*)>/i;
+
 /** Whether a path names a picture, a recording or a PDF, which embed nothing else. */
 export function isMediaFile(path: string): boolean {
 	return MEDIA.test(path);
@@ -27,8 +31,19 @@ function isLocalImage(address: string): boolean {
 	return !/:|^\/\//.test(address) && !DISGUISED.test(address) && isMediaFile(address.split("#")[0]);
 }
 
+/**
+ * Whether the tag starting here ends where it seems to. A stray quote can hide the
+ * real end, a `>` that starts a line may be a quote mark, and `%%` text is taken out.
+ */
+function endIsClear(text: string): boolean {
+	const tag = CLEAR_TAG.exec(text)?.[0];
+	return tag !== undefined && !/[\r\n][ \t]*\/?>$|%%/.test(tag);
+}
+
 /** Whether a raw HTML tag, given what follows its name, would load from the web. */
-function tagLoads(name: string, attributes: string): boolean {
+function tagLoads(name: string, written: string): boolean {
+	// Quote marks at the start of a line are gone by the time a browser reads this.
+	const attributes = written.replace(/[\r\n][\s>]*/g, "\n");
 	const source =
 		name === "a"
 			? /\bstyle\s*=|url\s*\(/i
@@ -43,12 +58,16 @@ function tagLoads(name: string, attributes: string): boolean {
 
 /** Remote pictures become links, and HTML that would load something shows as text. */
 export function withoutRemote(markdown: string): string {
+	let any: boolean | undefined;
 	const html = markdown.replace(
 		/<(?=([a-z][^\s/>]*)((?:"[^"]*"|'[^']*'|[^>])*))/gi,
 		(mark: string, name: string, attributes: string, at: number, whole: string) => {
 			const tag = name.toLowerCase();
 			const inside = tag === "style" ? whole.slice(at).split(/<\/style/i)[0] : attributes;
-			return tagLoads(tag, inside) ? mark + BREAK : mark;
+			if (tagLoads(tag, inside)) return mark + BREAK;
+			// It may hold anything written after it, so it is judged by the whole note.
+			if (!endIsClear(whole.slice(at)) && (any ??= tagLoads("", markdown))) return mark + BREAK;
+			return mark;
 		}
 	);
 	return html
