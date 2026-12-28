@@ -10,6 +10,7 @@ import { DatabaseSchema } from "./types";
 import { ImportFolderModal } from "./ui/modals";
 import { runDetached } from "./utils/async";
 import { openBugReport } from "./ui/report";
+import { tileHost } from "./views/map";
 
 export interface NotionSettings {
 	enableSlashMenu: boolean;
@@ -33,6 +34,13 @@ export interface NotionSettings {
 	/** `HH:mm`: when a date without a time reminds. */
 	reminderTime: string;
 	systemNotifications: boolean;
+	/** Where map pictures come from. Only https addresses are used. */
+	mapTileUrl: string;
+	mapAttribution: string;
+	/** The server the user agreed a map may contact. Empty means none. */
+	mapConsent: string;
+	/** The user said no on a map, so it stops asking. */
+	mapDeclined: boolean;
 	databases: DatabaseSchema[];
 }
 
@@ -54,6 +62,10 @@ export const DEFAULT_SETTINGS: NotionSettings = {
 	showViewNames: true,
 	reminderTime: "09:00",
 	systemNotifications: false,
+	mapTileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+	mapAttribution: "© OpenStreetMap contributors",
+	mapConsent: "",
+	mapDeclined: false,
 	databases: [],
 };
 
@@ -140,9 +152,9 @@ export class NotionSettingTab extends PluginSettingTab {
 						name: "Load covers from the web",
 						desc:
 							"A cover set to an http(s) address is fetched from that server, which tells " +
-							"it your IP address and when you opened the note. Off by default: everything " +
-							"else this plugin does stays on your machine. Covers stored in your vault " +
-							"always work.",
+							"it your IP address and when you opened the note. Off by default, and apart " +
+							"from map pictures, which are agreed to separately, everything stays on " +
+							"your machine. Covers stored in your vault always work.",
 						aliases: ["remote", "network", "internet", "url", "privacy", "image"],
 						control: { type: "toggle", key: "allowRemoteCovers", defaultValue: false },
 					},
@@ -163,6 +175,61 @@ export class NotionSettingTab extends PluginSettingTab {
 						desc: "Apply Notion-like spacing, headings and callout styling to notes.",
 						aliases: ["fonts", "headings", "callouts", "style"],
 						control: { type: "toggle", key: "notionTypography", defaultValue: true },
+					},
+				],
+			},
+			{
+				type: "group",
+				heading: "Maps",
+				items: [
+					{
+						name: "Map pictures",
+						desc: this.plugin.settings.mapConsent
+							? `On: maps load pictures from ${this.plugin.settings.mapConsent}, which learns which area you look at. Turn off to stop.`
+							: "Off: nothing is requested. A map view asks before it loads any.",
+						aliases: ["tiles", "network", "privacy", "openstreetmap"],
+						render: (setting: Setting) => {
+							setting.addToggle((toggle) =>
+								toggle
+									.setValue(this.plugin.settings.mapConsent !== "")
+									// Agreeing happens on a map, beside what it means.
+									.setDisabled(this.plugin.settings.mapConsent === "")
+									.onChange((on) => {
+										if (on) return;
+										this.plugin.settings.mapConsent = "";
+										this.plugin.settings.mapDeclined = true;
+										runDetached("save that", async () => {
+											await this.plugin.saveSettings();
+											this.update();
+										});
+									})
+							);
+						},
+					},
+					{
+						name: "Map tile address",
+						desc: "An https address containing {z}, {x} and {y}. A map asks again before contacting a new server.",
+						aliases: ["tiles", "server", "url"],
+						control: {
+							type: "text",
+							key: "mapTileUrl",
+							placeholder: DEFAULT_SETTINGS.mapTileUrl,
+							defaultValue: DEFAULT_SETTINGS.mapTileUrl,
+							validate: (value) =>
+								tileHost(value)
+									? undefined
+									: "Enter an https address containing {z}, {x} and {y}.",
+						},
+					},
+					{
+						name: "Map credit",
+						desc: "Shown on the map. Use the wording your tile server asks for.",
+						aliases: ["attribution", "copyright"],
+						control: {
+							type: "text",
+							key: "mapAttribution",
+							defaultValue: DEFAULT_SETTINGS.mapAttribution,
+						},
 					},
 				],
 			},

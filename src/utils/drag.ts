@@ -29,13 +29,21 @@ export interface DragSource {
 	element: HTMLElement;
 }
 
+/** How far a mouse moves before a press is a drag rather than a click. */
+const MOUSE_SLOP_PX = 3;
+
+export interface DragPoint {
+	x: number;
+	y: number;
+}
+
 export interface TouchDragHandlers {
-	/** Called once the gesture is definitely a drag. */
-	onStart?: () => void;
+	/** Called once the gesture is definitely a drag, with where it was pressed. */
+	onStart?: (origin: DragPoint) => void;
 	/** Called as the pointer moves, with whatever is under it. */
-	onMove?: (over: Element | null) => void;
+	onMove?: (over: Element | null, at: DragPoint) => void;
 	/** Called on release, with whatever is under the pointer. */
-	onDrop: (over: Element | null) => void;
+	onDrop: (over: Element | null, at: DragPoint) => void;
 	/** Called on cancel, or when the drag ends either way. */
 	onEnd?: () => void;
 }
@@ -43,18 +51,30 @@ export interface TouchDragHandlers {
 /**
  * Make an element draggable by finger as well as by mouse.
  *
+ * With `mouse`, a mouse or pen is handled here too, for drags that have no
+ * native equivalent. It begins as soon as the pointer moves.
+ *
  * Returns nothing: listeners are added to the element and to the document for
  * the life of the gesture only, so there is nothing to clean up once a drag
  * finishes or is abandoned.
  */
 export function enableTouchDrag(
 	element: HTMLElement,
-	handlers: TouchDragHandlers
+	handlers: TouchDragHandlers,
+	options: { mouse?: boolean } = {}
 ): void {
 	let timer: number | null = null;
 	let startX = 0;
 	let startY = 0;
 	let dragging = false;
+	let byFinger = true;
+
+	const pointOf = (evt: PointerEvent): DragPoint => ({ x: evt.clientX, y: evt.clientY });
+	const begin = (): void => {
+		dragging = true;
+		element.addClass("nfo-card-dragging");
+		handlers.onStart?.({ x: startX, y: startY });
+	};
 
 	const cancelPress = (): void => {
 		if (timer !== null) {
@@ -63,7 +83,7 @@ export function enableTouchDrag(
 		}
 	};
 
-	const finish = (over: Element | null, dropped: boolean): void => {
+	const finish = (over: Element | null, at: DragPoint | null): void => {
 		cancelPress();
 		document.removeEventListener("pointermove", onMove);
 		document.removeEventListener("pointerup", onUp);
@@ -71,43 +91,49 @@ export function enableTouchDrag(
 		if (dragging) {
 			dragging = false;
 			element.removeClass("nfo-card-dragging");
-			if (dropped) handlers.onDrop(over);
+			if (at) handlers.onDrop(over, at);
 			handlers.onEnd?.();
 		}
 	};
 
 	const onMove = (evt: PointerEvent): void => {
 		if (!dragging) {
-			// Still deciding. A finger that travels is scrolling, not dragging.
-			if (Math.abs(evt.clientX - startX) > SLOP_PX || Math.abs(evt.clientY - startY) > SLOP_PX) {
+			// Still deciding. A finger that travels is scrolling, not dragging;
+			// a mouse that travels is dragging.
+			const slop = byFinger ? SLOP_PX : MOUSE_SLOP_PX;
+			if (Math.abs(evt.clientX - startX) <= slop && Math.abs(evt.clientY - startY) <= slop) return;
+			if (byFinger) {
 				cancelPress();
 				document.removeEventListener("pointermove", onMove);
 				document.removeEventListener("pointerup", onUp);
 				document.removeEventListener("pointercancel", onCancel);
+				return;
 			}
-			return;
+			begin();
 		}
 		// Once dragging, the page must not scroll under the finger.
 		evt.preventDefault();
-		handlers.onMove?.(elementUnder(evt));
+		handlers.onMove?.(elementUnder(evt), pointOf(evt));
 	};
 
-	const onUp = (evt: PointerEvent): void => finish(elementUnder(evt), dragging);
-	const onCancel = (): void => finish(null, false);
+	const onUp = (evt: PointerEvent): void => finish(elementUnder(evt), pointOf(evt));
+	const onCancel = (): void => finish(null, null);
 
 	element.addEventListener("pointerdown", (evt) => {
-		// Mouse and pen already have the native drag; only touch needs this.
-		if (evt.pointerType !== "touch") return;
+		byFinger = evt.pointerType === "touch";
+		// Mouse and pen already have the native drag, unless asked for here.
+		if (!byFinger && !(options.mouse && evt.button === 0)) return;
+		// Otherwise the mouse starts selecting text as it moves.
+		if (!byFinger) evt.preventDefault();
 		startX = evt.clientX;
 		startY = evt.clientY;
 		document.addEventListener("pointermove", onMove, { passive: false });
 		document.addEventListener("pointerup", onUp);
 		document.addEventListener("pointercancel", onCancel);
+		if (!byFinger) return;
 		timer = window.setTimeout(() => {
 			timer = null;
-			dragging = true;
-			element.addClass("nfo-card-dragging");
-			handlers.onStart?.();
+			begin();
 		}, LONG_PRESS_MS);
 	});
 }

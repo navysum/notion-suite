@@ -29,7 +29,7 @@ import {
 } from "./ui/modals";
 import { PropertyModal } from "./ui/propertyModal";
 import { addEditButton, keepOtherKeys, replaceBlock, setBlockKey, updateBlockBody } from "./views/blockEdit";
-import { DatabaseSchema } from "./types";
+import { DatabaseSchema, ViewType } from "./types";
 import { DATABASE_VIEW_TYPE, DatabaseItemView, openDatabaseTab } from "./views/databaseView";
 import { SIDEBAR_VIEW_TYPE, DatabaseSidebarView } from "./views/sidebar";
 import { renderBreadcrumb, renderTableOfContents } from "./views/pageBlocks";
@@ -42,6 +42,7 @@ import { PageStyleModal } from "./ui/pageStyleModal";
 import { createStarterWorkspace } from "./ui/starter";
 import { SetupModal } from "./ui/setupModal";
 import { runDetached } from "./utils/async";
+import type { MapAccess } from "./views/map";
 import { createApi, NotionSuiteApi } from "./api";
 
 export default class NotionForObsidian extends Plugin {
@@ -87,7 +88,7 @@ export default class NotionForObsidian extends Plugin {
 				app: this.app,
 				isEnabled: () => this.settings.enableSlashMenu,
 				triggerCharacter: () => this.settings.slashTrigger,
-				runAction: (action, editor) => this.runSlashAction(action, editor),
+				runAction: (action, editor, viewType) => this.runSlashAction(action, editor, viewType),
 			})
 		);
 
@@ -181,6 +182,8 @@ export default class NotionForObsidian extends Plugin {
 				schema,
 				sourcePath: ctx.sourcePath,
 				sidePeek: this.settings.sidePeek,
+				component: child,
+				map: this.mapAccess(),
 				refresh: () => child.rerender(),
 				requestEdit: () => {
 					new InsertViewModal(
@@ -442,6 +445,13 @@ export default class NotionForObsidian extends Plugin {
 		).open();
 	}
 
+	mapAccess(): MapAccess {
+		return {
+			prefs: this.settings,
+			save: () => runDetached("remember that", () => this.saveSettings()),
+		};
+	}
+
 	/** Show the databases sidebar, opening it in the right pane if needed. */
 	async revealSidebar(activate = true): Promise<void> {
 		const existing = this.app.workspace.getLeavesOfType(SIDEBAR_VIEW_TYPE);
@@ -473,7 +483,11 @@ export default class NotionForObsidian extends Plugin {
 		new DatabasePickerModal(this.app, this.store, onPick).open();
 	}
 
-	private runSlashAction(action: NonNullable<SlashCommand["action"]>, editor: Editor): void {
+	private runSlashAction(
+		action: NonNullable<SlashCommand["action"]>,
+		editor: Editor,
+		viewType?: ViewType
+	): void {
 		switch (action) {
 			case "new-database":
 				new NewDatabaseModal(
@@ -485,7 +499,13 @@ export default class NotionForObsidian extends Plugin {
 				break;
 			case "insert-view":
 			case "link-database":
-				new InsertViewModal(this.app, this.store, (block) => insertAtCursor(editor, block)).open();
+				new InsertViewModal(
+					this.app,
+					this.store,
+					(block) => insertAtCursor(editor, block),
+					undefined,
+					viewType
+				).open();
 				break;
 			case "insert-chart":
 				new InsertChartModal(this.app, this.store, (block) => insertAtCursor(editor, block)).open();

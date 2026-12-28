@@ -1,5 +1,5 @@
 import { Menu, Notice, setIcon } from "obsidian";
-import { DatabaseRow, PropertyDef, ViewConfig, ViewType } from "../types";
+import { DatabaseRow, PropertyDef, ViewConfig, ViewType, VIEW_TYPES } from "../types";
 import { queryRows } from "../db/query";
 import { runWrite, ViewContext } from "./context";
 import { runDetached } from "../utils/async";
@@ -11,6 +11,9 @@ import { renderGallery } from "./gallery";
 import { renderList } from "./list";
 import { renderCalendar } from "./calendar";
 import { renderTimeline } from "./timeline";
+import { newestFirst, renderFeed } from "./feed";
+import { renderMap } from "./map";
+import { renderDashboard } from "./dashboard";
 import { formatValue } from "../db/value";
 import { PropertyModal } from "../ui/propertyModal";
 import { addEditButton } from "./blockEdit";
@@ -42,14 +45,20 @@ export function renderDatabaseView(
 	const focused = container.ownerDocument.activeElement;
 	const resizing = container.contains(focused) ? focused?.getAttribute("data-nfo-resize") : null;
 
-	container.empty();
-	container.addClass("nfo-view");
-
 	// `container` is the surface's stable host: the renderer empties it but never
 	// replaces it. Everything below reads the state off `ctx`, so no sub-renderer
 	// has an element to key state on. See viewState.ts.
 	const state = surfaceState(container);
+	state.cleanup?.();
+	state.cleanup = undefined;
+	container.empty();
+	container.addClass("nfo-view");
+
 	const activeType = state.viewType ?? view.type;
+	if (ctx.embedded && activeType === "dashboard") {
+		container.createDiv({ cls: "nfo-callout-error", text: "A dashboard cannot contain a dashboard." });
+		return;
+	}
 
 	// A freshly created row asks to be renamed; the table consumes this once.
 	ctx.requestTitleFocus = (path: string) => {
@@ -64,7 +73,17 @@ export function renderDatabaseView(
 	};
 
 	const properties = visibleProperties(ctx, view);
-	let rows = queryRows(ctx.schema, ctx.store.rows(ctx.schema), view.filter, view.sorts, view.pageSize);
+	// An unsorted feed reads newest first, so it must be ordered before the
+	// view's limit cuts it, not after.
+	const feedOrder = activeType === "feed" && !view.sorts?.length;
+	let rows = queryRows(
+		ctx.schema,
+		ctx.store.rows(ctx.schema),
+		view.filter,
+		view.sorts,
+		feedOrder ? undefined : view.pageSize
+	);
+	if (feedOrder) rows = newestFirst(ctx, view, rows).slice(0, view.pageSize || undefined);
 	if (state.search) rows = searchRows(rows, properties, state.search);
 
 	renderToolbar(container, ctx, view, activeType, state, rows.length);
@@ -76,7 +95,10 @@ export function renderDatabaseView(
 		state.shown = PAGE_SIZE;
 	}
 	const total = rows.length;
-	const shown = Math.min(state.shown ?? PAGE_SIZE, total);
+	// A map draws every pin: a page of them would look like the whole set. A
+	// dashboard draws no rows of its own.
+	const paged = activeType !== "map" && activeType !== "dashboard";
+	const shown = paged ? Math.min(state.shown ?? PAGE_SIZE, total) : total;
 	if (shown < total) rows = rows.slice(0, shown);
 
 	const bodyEl = container.createDiv({ cls: "nfo-view-body" });
@@ -95,6 +117,15 @@ export function renderDatabaseView(
 			break;
 		case "timeline":
 			renderTimeline(bodyEl, ctx, view, rows, properties, state);
+			break;
+		case "feed":
+			renderFeed(bodyEl, ctx, view, rows, properties, state);
+			break;
+		case "map":
+			renderMap(bodyEl, ctx, view, rows, state);
+			break;
+		case "dashboard":
+			renderDashboard(bodyEl, ctx, view, state);
 			break;
 		default:
 			renderTable(bodyEl, ctx, view, rows, properties);
@@ -216,7 +247,7 @@ function renderToolbar(
 		cls: "nfo-db-name",
 		text: view.name || ctx.schema.name,
 	});
-	identity.createSpan({ cls: "nfo-db-count", text: `${rowCount}` });
+	identity.createSpan({ cls: "nfo-db-count", text: activeType === "dashboard" ? "" : `${rowCount}` });
 
 	const actions = bar.createDiv({ cls: "nfo-toolbar-actions" });
 
@@ -225,14 +256,7 @@ function renderToolbar(
 	switcher.createSpan({ text: capitalize(activeType) });
 	switcher.addEventListener("click", (evt) => {
 		const menu = new Menu();
-		for (const type of [
-			"table",
-			"board",
-			"gallery",
-			"list",
-			"calendar",
-			"timeline",
-		] as ViewType[]) {
+		for (const type of VIEW_TYPES) {
 			menu.addItem((item) =>
 				item
 					.setTitle(capitalize(type))
@@ -331,6 +355,14 @@ function renderToolbar(
 		menu.showAtMouseEvent(evt);
 	});
 
+	// A panel takes these from its dashboard, which has no rows of its own.
+	if (ctx.embedded) for (const el of [identity, switcher, moreBtn, propsBtn]) el.remove();
+	if (activeType === "dashboard") {
+		propsBtn.remove();
+		if (ctx.requestEdit) addEditButton(actions, "Settings", ctx.requestEdit);
+		return;
+	}
+
 	const search = actions.createEl("input", { cls: "nfo-search", type: "search" });
 	search.placeholder = "Search…";
 	search.value = state.search;
@@ -375,6 +407,12 @@ export function viewIcon(type: ViewType): string {
 			return "calendar";
 		case "timeline":
 			return "gantt-chart";
+		case "feed":
+			return "newspaper";
+		case "map":
+			return "map-pin";
+		case "dashboard":
+			return "layout-dashboard";
 		default:
 			return "table";
 	}

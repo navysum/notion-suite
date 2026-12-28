@@ -371,6 +371,12 @@ export class DatabaseStore extends Events {
 		return file instanceof TFile ? file : null;
 	}
 
+	/** One frontmatter value as written in the note, before any coercion. */
+	rawValue(rowPath: string, key: string): unknown {
+		const file = this.getFile(rowPath);
+		return file ? this.readRaw(file, key) : undefined;
+	}
+
 	// --- row writing ------------------------------------------------------
 
 	private inTurn(job: () => Promise<void>): Promise<void> {

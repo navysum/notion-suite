@@ -23,23 +23,29 @@ export function spliceLines(
 }
 
 /**
- * Set one top-level key in a block's body, preserving every other line.
+ * Set one top-level key in a block's body, preserving every other line. A value
+ * that ran over several lines is replaced whole.
  *
  * Used for single-setting changes (switching view type) where regenerating the
  * whole block would discard filters, sorts and anything else the user wrote.
  */
 export function setBlockKey(source: string, key: string, value: string): string {
 	const lines = source.split("\n");
-	const pattern = new RegExp(`^${key}\\s*:`);
-	const existing = lines.findIndex((line) => pattern.test(line));
+	const pattern = new RegExp(`^\\s*${key}\\s*:`);
+	const unindented = lines.findIndex((line) => pattern.test(line) && !/^\s/.test(line));
+	const existing = unindented !== -1 ? unindented : lines.findIndex((line) => pattern.test(line));
 	if (existing !== -1) {
-		// A value written over several lines goes with its key, or the block stops parsing.
-		let end = existing;
-		for (let i = existing + 1; i < lines.length && /^(\s|-\s|$)/.test(lines[i]); i++) {
-			if (lines[i].trim()) end = i;
+		const depth = (line: string) => line.length - line.trimStart().length;
+		let end = existing + 1;
+		for (let i = end; i < lines.length; i++) {
+			const text = lines[i].trim();
+			if (!text) continue;
+			const deeper = depth(lines[i]) - depth(lines[existing]);
+			// Deeper lines, and list entries level with their key, belong to it.
+			if (deeper > 0 || (deeper === 0 && /^-(\s|$)/.test(text))) end = i + 1;
+			else break;
 		}
-		lines.splice(existing + 1, end - existing);
-		lines[existing] = `${key}: ${value}`;
+		lines.splice(existing, end - existing, `${key}: ${value}`);
 		return lines.join("\n");
 	}
 	// Put it just under `database:` so the block keeps reading top-down.

@@ -1,4 +1,5 @@
 import { ViewType } from "../types";
+import type { Camera } from "../utils/geo";
 
 /**
  * Per-surface UI state that has to survive a re-render but is never persisted:
@@ -57,10 +58,25 @@ export interface SurfaceState {
 	shown?: number;
 	/** The search term `shown` was last reset for. */
 	shownFor?: string;
+	/** Unloads whatever the last render started. Run before the next one. */
+	cleanup?: () => void;
+	/** Timeline bar to focus again once a keyboard move has redrawn it. */
+	focusBar?: string;
+	/** Where a map has been moved to. Unset while it is fitting its pins. */
+	camera?: Camera;
+	/** A dashboard's panel elements, kept so their own state survives a redraw. */
+	panelHosts?: Map<string, HTMLElement>;
+	/** Feed posts the user has asked to see in full, by path. */
+	expanded: Set<string>;
 }
 
 function blank(): SurfaceState {
-	return { search: "", collapsed: new Set<string>(), selected: new Set<string>() };
+	return {
+		search: "",
+		collapsed: new Set<string>(),
+		selected: new Set<string>(),
+		expanded: new Set<string>(),
+	};
 }
 
 /**

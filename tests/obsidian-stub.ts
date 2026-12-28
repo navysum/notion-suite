@@ -5,6 +5,8 @@
 
 /** A deliberately small YAML subset: scalars, inline lists, and `- ` lists. */
 export function parseYaml(source: string): unknown {
+	// JSON is valid YAML flow syntax, which is how object lists are written back.
+	if (source.trim().startsWith("{")) return JSON.parse(source);
 	const root: Record<string, unknown> = {};
 	const lines = source.split("\n");
 	let currentKey: string | null = null;
@@ -69,6 +71,10 @@ export function parseYaml(source: string): unknown {
 		if (value.startsWith("{") && value.endsWith("}")) {
 			const pairs = value.slice(1, -1).split(",").map((part) => part.split(":").map((v) => stripQuotes(v.trim())));
 			root[key] = Object.fromEntries(pairs.filter((p) => p.length === 2).map(([k, v]) => [k, castScalar(v)]));
+			continue;
+		}
+		if (value.startsWith("[{")) {
+			root[key] = JSON.parse(value);
 			continue;
 		}
 		if (value.startsWith("[") && value.endsWith("]")) {
@@ -140,7 +146,6 @@ export class FuzzySuggestModal {}
 export class Plugin {}
 export class MarkdownRenderChild {}
 export class TFolder {}
-export class MarkdownRenderer {}
 export class EditorSuggest {}
 export class BasesView {}
 /**
@@ -531,3 +536,62 @@ export const Platform = {
 };
 
 export const setIcon = (): void => undefined;
+
+/** Obsidian's lifecycle tree: unloading a component unloads what it owns. */
+export class Component {
+	loaded = false;
+	private children: Component[] = [];
+	private cleanups: Array<() => void> = [];
+	load(): void {
+		this.loaded = true;
+		this.onload();
+	}
+	unload(): void {
+		this.loaded = false;
+		for (const child of this.children.splice(0)) child.unload();
+		for (const cleanup of this.cleanups.splice(0)) cleanup();
+		this.onunload();
+	}
+	onload(): void {}
+	onunload(): void {}
+	addChild<T extends Component>(child: T): T {
+		this.children.push(child);
+		child.load();
+		return child;
+	}
+	removeChild<T extends Component>(child: T): T {
+		this.children = this.children.filter((each) => each !== child);
+		child.unload();
+		return child;
+	}
+	register(cleanup: () => void): void {
+		this.cleanups.push(cleanup);
+	}
+}
+
+export interface MarkdownRender {
+	markdown: string;
+	el: HTMLElement;
+	sourcePath: string;
+	component: Component;
+}
+
+/** Every render asked for, and a hook so a test can play the post-processors. */
+export const markdownRenders: MarkdownRender[] = [];
+export const markdownHook: { run?: (render: MarkdownRender) => void } = {};
+
+export const MarkdownRenderer = {
+	render(
+		_app: unknown,
+		markdown: string,
+		el: HTMLElement,
+		sourcePath: string,
+		component: Component
+	): Promise<void> {
+		el.textContent = markdown;
+		const render = { markdown, el, sourcePath, component };
+		markdownRenders.push(render);
+		markdownHook.run?.(render);
+		return Promise.resolve();
+	},
+};

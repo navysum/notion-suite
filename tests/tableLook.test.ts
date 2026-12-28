@@ -279,11 +279,18 @@ test("a saved view keeps the switch on the database", async () => {
 	assert.equal(schema.views[0].freeze, true);
 });
 
-test("a full-page database keeps the switch for as long as the tab is open", () => {
+test("a full-page database keeps the switch after the tab is closed", async () => {
 	const schema = makeSchema();
 	const plugin = {
-		store: { get: () => schema, rows: () => rows, optionFor: () => undefined, getFile: () => null },
+		store: {
+			get: () => schema,
+			rows: () => rows,
+			optionFor: () => undefined,
+			getFile: () => null,
+			updateDatabase: async (_id: string, change: (s: DatabaseSchema) => void) => change(schema),
+		},
 		settings: { sidePeek: true },
+		mapAccess: () => undefined,
 	};
 	const page = new DatabaseItemView(null as never, plugin as never) as unknown as {
 		contentEl: HTMLElement;
@@ -297,7 +304,10 @@ test("a full-page database keeps the switch for as long as the tab is open", () 
 	page.render();
 	openMore(page.contentEl);
 	clickMenuItem("Freeze first column");
+	await flush();
+	page.render();
 	assert.ok(page.contentEl.querySelector(".nfo-table.nfo-freeze"));
+	assert.equal(schema.views.find((v) => v.type === "table")?.freeze, true);
 });
 
 test("replacing a key replaces its whole value, list lines and all", () => {

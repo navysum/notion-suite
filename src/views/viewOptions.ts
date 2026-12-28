@@ -4,28 +4,10 @@
  */
 import { Menu } from "obsidian";
 import { ViewConfig, ViewType } from "../types";
-import { ViewContext, runWrite } from "./context";
+import { ViewContext } from "./context";
+import { saveViewSetting } from "./viewSetting";
 import { colorRulesValue } from "./config";
 import { ColorRulesModal } from "../ui/colorRulesModal";
-
-function saveViewSetting(ctx: ViewContext, view: ViewConfig, key: string, value: string): void {
-	if (ctx.persistKey) {
-		ctx.persistKey(key, value);
-		return;
-	}
-	const saved = ctx.schema.views.find((v) => v.id === view.id);
-	if (!saved) {
-		ctx.refresh();
-		return;
-	}
-	runWrite(
-		ctx,
-		"save that view setting",
-		ctx.store.updateDatabase(ctx.schema.id, () => {
-			Object.assign(saved, { wrap: view.wrap, freeze: view.freeze, colorRules: view.colorRules });
-		})
-	);
-}
 
 export function addViewOptions(menu: Menu, ctx: ViewContext, view: ViewConfig, type: ViewType): void {
 	menu.addSeparator();
@@ -36,8 +18,8 @@ export function addViewOptions(menu: Menu, ctx: ViewContext, view: ViewConfig, t
 				.setIcon("wrap-text")
 				.setChecked(view.wrap === true)
 				.onClick(() => {
-					view.wrap = view.wrap !== true;
-					saveViewSetting(ctx, view, "wrap", String(view.wrap));
+					const wrap = view.wrap !== true;
+					saveViewSetting(ctx, view, "wrap", String(wrap), { wrap });
 				})
 		);
 		menu.addItem((item) =>
@@ -46,8 +28,8 @@ export function addViewOptions(menu: Menu, ctx: ViewContext, view: ViewConfig, t
 				.setIcon("pin")
 				.setChecked(view.freeze === true)
 				.onClick(() => {
-					view.freeze = view.freeze !== true;
-					saveViewSetting(ctx, view, "freeze", String(view.freeze));
+					const freeze = view.freeze !== true;
+					saveViewSetting(ctx, view, "freeze", String(freeze), { freeze });
 				})
 		);
 	}
@@ -57,8 +39,8 @@ export function addViewOptions(menu: Menu, ctx: ViewContext, view: ViewConfig, t
 			.setIcon("palette")
 			.onClick(() => {
 				new ColorRulesModal(ctx.app, ctx.schema, view.colorRules ?? [], (rules) => {
-					view.colorRules = rules.length > 0 ? rules : undefined;
-					saveViewSetting(ctx, view, "colors", colorRulesValue(rules));
+					const colorRules = rules.length > 0 ? rules : undefined;
+					saveViewSetting(ctx, view, "colors", colorRulesValue(rules), { colorRules });
 				}).open();
 			})
 	);

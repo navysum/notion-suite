@@ -8,7 +8,15 @@ import {
 	TFile,
 } from "obsidian";
 import { DatabaseStore, slugify } from "../db/store";
-import { DatabaseSchema, ChartKind, Aggregation, ViewType, ChartConfig, ViewConfig } from "../types";
+import {
+	DatabaseSchema,
+	ChartKind,
+	Aggregation,
+	ViewType,
+	ChartConfig,
+	ViewConfig,
+	VIEW_TYPES,
+} from "../types";
 import { filterToText, parseFilterLines } from "../views/config";
 import { buildChartData } from "../charts/aggregate";
 import { renderChart } from "../charts/svg";
@@ -192,13 +200,11 @@ export class NewDatabaseModal extends Modal {
 	}
 }
 
-const VIEW_TYPES: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline"];
-
 /** Every spelling of the keys the dialog below writes. Any other key in a block is left as it is. */
 export const VIEW_DIALOG_KEYS: ReadonlySet<string> = new Set([
 	"database", "db", "source", "view", "type", "group", "groupBy", "group_by", "buckets", "date", "start", "timelineStart",
 	"end", "timelineEnd", "scale", "cover", "size", "filter", "filters", "where", "sort", "sorts", "properties", "props",
-	"columns", "limit", "title", "name",
+	"columns", "limit", "title", "name", "blocked_by", "blockedBy", "shift", "location", "panels",
 ]);
 
 /** Build a ```notion-db block for an existing database. */
@@ -213,9 +219,13 @@ export class InsertViewModal extends Modal {
 	private title = "";
 	private properties = "";
 	private coverProperty = "";
+	private locationProperty = "";
 	private timelineStart = "";
 	private timelineEnd = "";
 	private timelineScale = "";
+	private blockedBy = "";
+	private panels: ViewConfig["panels"];
+	private shiftDependents = false;
 	private cardSize = "";
 	private limit = "";
 	private readonly isEdit: boolean;
@@ -224,11 +234,14 @@ export class InsertViewModal extends Modal {
 		app: App,
 		private store: DatabaseStore,
 		private onInsert: (block: string, body: string) => void,
-		initial?: ViewConfig
+		initial?: ViewConfig,
+		/** The view type to start on, for a command that names one. */
+		type?: ViewType
 	) {
 		super(app);
 		this.isEdit = initial !== undefined;
 		if (initial) this.adopt(initial);
+		if (type) this.viewType = type;
 	}
 
 	/** Populate the controls from an existing view so nothing is lost on edit. */
@@ -245,9 +258,13 @@ export class InsertViewModal extends Modal {
 		this.title = config.name ?? "";
 		this.properties = (config.visibleProperties ?? []).join(", ");
 		this.coverProperty = config.coverProperty ?? "";
+		this.locationProperty = config.locationProperty ?? "";
 		this.timelineStart = config.timelineStart ?? "";
 		this.timelineEnd = config.timelineEnd ?? "";
 		this.timelineScale = config.timelineScale ?? "";
+		this.blockedBy = config.blockedBy ?? "";
+		this.panels = config.panels;
+		this.shiftDependents = config.shiftDependents ?? false;
 		this.cardSize = config.cardSize ?? "";
 		this.limit = config.pageSize ? String(config.pageSize) : "";
 	}
@@ -315,6 +332,14 @@ export class InsertViewModal extends Modal {
 				this.renderOptions(parent);
 			});
 		});
+
+		if (this.viewType === "dashboard") {
+			new Setting(parent)
+				.setName("Panels")
+				.setDesc("Add, reorder and resize panels on the dashboard itself.");
+			this.headingSetting(parent);
+			return;
+		}
 
 		if (this.viewType === "board") {
 			const groupable = schema.properties.filter((p) =>
@@ -404,6 +429,53 @@ export class InsertViewModal extends Modal {
 			});
 		}
 
+		if (this.viewType === "timeline") {
+			new Setting(parent)
+				.setName("Blocked by")
+				.setDesc("A relation to this database. Draws an arrow from each blocker.")
+				.addDropdown((dropdown) => {
+					dropdown.addOption("", "No dependencies");
+					for (const prop of schema.properties) {
+						if (prop.type === "relation" && prop.relationDatabaseId === schema.id) {
+							dropdown.addOption(prop.id, prop.name);
+						}
+					}
+					dropdown.setValue(this.blockedBy).onChange((value) => (this.blockedBy = value));
+				});
+			new Setting(parent)
+				.setName("Shift dependent rows")
+				.setDesc("When a blocker moves later, move what it blocks too.")
+				.addToggle((toggle) =>
+					toggle.setValue(this.shiftDependents).onChange((value) => (this.shiftDependents = value))
+				);
+		}
+
+		if (this.viewType === "feed") {
+			new Setting(parent)
+				.setName("Date property")
+				.setDesc("Dates each post and orders the feed, newest first.")
+				.addDropdown((dropdown) => {
+					dropdown.addOption("", "Created time");
+					for (const prop of schema.properties.filter((p) => p.type === "date")) {
+						dropdown.addOption(prop.id, prop.name);
+					}
+					dropdown.setValue(this.dateProperty).onChange((value) => (this.dateProperty = value));
+				});
+		}
+
+		if (this.viewType === "map") {
+			new Setting(parent)
+				.setName("Location property")
+				.setDesc("Holds “latitude, longitude” or a map link.")
+				.addDropdown((dropdown) => {
+					dropdown.addOption("", "Choose in the view");
+					for (const prop of schema.properties) dropdown.addOption(prop.id, prop.name);
+					dropdown
+						.setValue(this.locationProperty)
+						.onChange((value) => (this.locationProperty = value));
+				});
+		}
+
 		if (this.viewType === "gallery" || this.viewType === "board") {
 			const images = schema.properties.filter((p) => ["files", "url", "text"].includes(p.type));
 			new Setting(parent)
@@ -455,6 +527,10 @@ export class InsertViewModal extends Modal {
 					.onChange((value) => (this.limit = value.replace(/[^0-9]/g, "")))
 			);
 
+		this.headingSetting(parent);
+	}
+
+	private headingSetting(parent: HTMLElement): void {
 		new Setting(parent)
 			.setName("Heading")
 			.setDesc("Shown in the view's toolbar instead of the database name.")
@@ -471,13 +547,23 @@ export class InsertViewModal extends Modal {
 			lines.push(`group: ${this.groupBy}`);
 			if (this.viewType === "table" && this.dateBuckets) lines.push("buckets: true");
 		}
-		if (this.viewType === "calendar" && this.dateProperty) lines.push(`date: ${this.dateProperty}`);
+		if ((this.viewType === "calendar" || this.viewType === "feed") && this.dateProperty) {
+			lines.push(`date: ${this.dateProperty}`);
+		}
 		if (this.viewType === "timeline") {
 			if (this.timelineStart) lines.push(`start: ${this.timelineStart}`);
 			if (this.timelineEnd) lines.push(`end: ${this.timelineEnd}`);
 			if (this.timelineScale && this.timelineScale !== "day") {
 				lines.push(`scale: ${this.timelineScale}`);
 			}
+			if (this.blockedBy) lines.push(`blocked_by: ${this.blockedBy}`);
+			if (this.shiftDependents) lines.push("shift: true");
+		}
+		if (this.viewType === "map" && this.locationProperty) {
+			lines.push(`location: ${this.locationProperty}`);
+		}
+		if (this.viewType === "dashboard" && this.panels?.length) {
+			lines.push(`panels: ${JSON.stringify(this.panels)}`);
 		}
 		if (this.coverProperty) lines.push(`cover: ${this.coverProperty}`);
 		if (this.cardSize) lines.push(`size: ${this.cardSize}`);
@@ -556,10 +642,13 @@ export class InsertChartModal extends Modal {
 		app: App,
 		private store: DatabaseStore,
 		private onInsert: (block: string) => void,
-		initial?: ChartConfig
+		initial?: ChartConfig,
+		/** Preselected for a new chart. */
+		database?: DatabaseSchema
 	) {
 		super(app);
 		this.isEdit = initial !== undefined;
+		this.schema = database ?? null;
 		if (initial) this.adopt(initial);
 	}
 

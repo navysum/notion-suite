@@ -1,6 +1,7 @@
 import { ItemView, Menu, Notice, WorkspaceLeaf, setIcon } from "obsidian";
 import type NotionForObsidian from "../main";
-import { DatabaseSchema, ViewConfig, ViewType } from "../types";
+import { DatabaseSchema, ViewConfig, ViewType, VIEW_TYPES } from "../types";
+import { surfaceState } from "./viewState";
 import { renderDatabaseView } from "./renderer";
 import { ViewContext } from "./context";
 import { viewIcon } from "./renderer";
@@ -69,8 +70,8 @@ export class DatabaseItemView extends ItemView {
 	 */
 	private bodyEl: HTMLElement | null = null;
 	private viewId: string | undefined;
-	/** The unsaved view, kept so a setting changed on it lasts as long as the tab. */
-	private bare: ViewConfig | null = null;
+	/** The unsaved views, kept so a setting changed on one lasts as long as the tab. */
+	private bare = new Map<string, ViewConfig>();
 
 	constructor(leaf: WorkspaceLeaf, private plugin: NotionForObsidian) {
 		super(leaf);
@@ -111,6 +112,7 @@ export class DatabaseItemView extends ItemView {
 	protected async onClose(): Promise<void> {
 		this.detach?.();
 		this.detach = null;
+		if (this.bodyEl) surfaceState(this.bodyEl).cleanup?.();
 		this.bodyEl = null;
 	}
 
@@ -140,11 +142,14 @@ export class DatabaseItemView extends ItemView {
 		// back to a bare config rather than to nothing means a saved view that
 		// has since been deleted still opens the database.
 		const saved = this.viewId ? schema.views.find((v) => v.id === this.viewId) : undefined;
-		if (this.bare?.databaseId !== schema.id) {
-			this.bare = { id: `page-${schema.id}`, name: "", type: this.viewType, databaseId: schema.id };
+		// A setting chosen in the page itself (a date, a location) is kept as a
+		// saved view under this id, so reopening the tab finds it.
+		const pageId = `page-${schema.id}-${this.viewType}`;
+		let view = saved ?? schema.views.find((v) => v.id === pageId) ?? this.bare.get(pageId);
+		if (!view) {
+			view = { id: pageId, name: "", type: this.viewType, databaseId: schema.id };
+			this.bare.set(pageId, view);
 		}
-		this.bare.type = this.viewType;
-		const view: ViewConfig = saved ?? this.bare;
 
 		const ctx: ViewContext = {
 			app: this.app,
@@ -152,6 +157,8 @@ export class DatabaseItemView extends ItemView {
 			schema,
 			sourcePath: "",
 			sidePeek: this.plugin.settings.sidePeek,
+			component: this,
+			map: this.plugin.mapAccess(),
 			refresh: () => this.render(),
 			// A full-page database has no block to write settings back into, so
 			// view changes are held for the session rather than persisted.
@@ -170,8 +177,7 @@ export class DatabaseItemView extends ItemView {
 		}
 
 		const tabs = header.createDiv({ cls: "nfo-page-tabs" });
-		const types: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline"];
-		for (const type of types) {
+		for (const type of VIEW_TYPES) {
 			const tab = tabs.createDiv({ cls: "nfo-page-tab" });
 			if (type === this.viewType) tab.addClass("is-active");
 			setIcon(tab.createSpan(), viewIcon(type));
@@ -226,8 +232,7 @@ export function databaseContextMenu(
 	schema: DatabaseSchema
 ): void {
 	const menu = new Menu();
-	const types: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline"];
-	for (const type of types) {
+	for (const type of VIEW_TYPES) {
 		menu.addItem((item) =>
 			item
 				.setTitle(`Open as ${type}`)

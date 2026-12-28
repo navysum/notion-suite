@@ -13,6 +13,10 @@ import {
 	ROLLUP_FUNCTIONS,
 	FilterNode,
 	MAX_FILTER_DEPTH,
+	VIEW_TYPES,
+	DashboardPanel,
+	PanelWidth,
+	PANEL_WIDTHS,
 	isFilterGroup,
 	ColorRule,
 	OptionColor,
@@ -323,8 +327,6 @@ function parseSwitch(raw: unknown): boolean | undefined {
 	return undefined;
 }
 
-const VIEW_TYPES: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline"];
-
 /** Read `limits: {Doing: 3}` into a lookup. */
 function parseLimits(raw: unknown): Record<string, number> | undefined {
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
@@ -345,6 +347,38 @@ function parseCalculations(raw: unknown): Record<string, RollupFunction> | undef
 		if (ROLLUP_FUNCTIONS.includes(how as RollupFunction)) out[key] = how as RollupFunction;
 	}
 	return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function isMap(value: unknown): value is Record<string, unknown> {
+	return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * Read `panels:`. An entry is a mapping, or a saved view's name on its own. One
+ * that names nothing is kept, so it shows up to be fixed instead of vanishing.
+ */
+function parsePanels(raw: unknown): DashboardPanel[] | undefined {
+	if (!Array.isArray(raw) || raw.length === 0) return undefined;
+	return (raw as unknown[]).map((entry) => {
+		let value = entry;
+		if (typeof value === "string" && value.trim().startsWith("{")) {
+			try {
+				value = JSON.parse(value);
+			} catch {
+				// Read as a name, which will be reported as missing.
+			}
+		}
+		if (!isMap(value)) return { view: asText(value) };
+		const panel: DashboardPanel = {};
+		const width = asKey(value.width) as PanelWidth;
+		if (PANEL_WIDTHS.includes(width)) panel.width = width;
+		const type = asKey(value.type) as ViewType;
+		if (value.view !== undefined) panel.view = asText(value.view);
+		else if (VIEW_TYPES.includes(type)) panel.type = type;
+		else if (isMap(value.chart)) panel.chart = value.chart;
+		else if (isMap(value.widget)) panel.widget = value.widget;
+		return panel;
+	});
 }
 
 export interface ParsedViewBlock {
@@ -384,6 +418,7 @@ export function parseViewBlock(source: string): ParsedViewBlock {
 		groupBy: asText(raw.group ?? raw.groupBy) || undefined,
 		dateProperty: asText(raw.date) || undefined,
 		coverProperty: asText(raw.cover) || undefined,
+		locationProperty: asText(raw.location) || undefined,
 		visibleProperties: toStringArray(raw.properties ?? raw.props ?? raw.columns),
 		filter: parseFilters(raw.filter ?? raw.filters ?? raw.where),
 		sorts: sorts.length > 0 ? sorts : undefined,
@@ -401,6 +436,9 @@ export function parseViewBlock(source: string): ParsedViewBlock {
 		timelineScale: ["day", "week", "month"].includes(asKey(raw.scale))
 			? (asKey(raw.scale) as "day" | "week" | "month")
 			: undefined,
+		blockedBy: asText(raw.blocked_by ?? raw.blockedBy) || undefined,
+		shiftDependents: ["true", "yes"].includes(asKey(raw.shift)) || undefined,
+		panels: parsePanels(raw.panels),
 		cardSize: ["small", "medium", "large"].includes(String(raw.size))
 			? (String(raw.size) as "small" | "medium" | "large")
 			: undefined,

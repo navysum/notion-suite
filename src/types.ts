@@ -268,7 +268,19 @@ export interface SortRule {
 	direction: "asc" | "desc";
 }
 
-export type ViewType = "table" | "board" | "gallery" | "list" | "calendar" | "timeline";
+export const VIEW_TYPES = [
+	"table",
+	"board",
+	"gallery",
+	"list",
+	"calendar",
+	"timeline",
+	"feed",
+	"map",
+	"dashboard",
+] as const;
+
+export type ViewType = (typeof VIEW_TYPES)[number];
 
 /**
  * The three stages a status property's options are bucketed into.
@@ -284,6 +296,24 @@ export const STATUS_STAGE_LABELS: Record<StatusStage, string> = {
 	done: "Complete",
 };
 
+export const PANEL_WIDTHS = ["third", "half", "wide", "full"] as const;
+
+export type PanelWidth = (typeof PANEL_WIDTHS)[number];
+
+/** One cell of a dashboard. It shows exactly one of the four. */
+export interface DashboardPanel {
+	/** Half when unset. */
+	width?: PanelWidth;
+	/** A saved view of the dashboard's database, by name. */
+	view?: string;
+	/** A plain view of the dashboard's database. */
+	type?: ViewType;
+	/** The keys of a `notion-chart` block. */
+	chart?: Record<string, unknown>;
+	/** The keys of a `notion-widget` block. */
+	widget?: Record<string, unknown>;
+}
+
 export interface ViewConfig {
 	id: string;
 	name: string;
@@ -297,6 +327,8 @@ export interface ViewConfig {
 	/** Property ids to show, in order. Empty means "all visible properties". */
 	visibleProperties?: string[];
 	coverProperty?: string;
+	/** Map view: the property holding each row's coordinates. */
+	locationProperty?: string;
 	cardSize?: "small" | "medium" | "large";
 	pageSize?: number;
 	/** Column footer calculations, keyed by property id. */
@@ -306,6 +338,12 @@ export interface ViewConfig {
 	timelineEnd?: string;
 	/** Timeline view: how much time one column covers. */
 	timelineScale?: "day" | "week" | "month";
+	/** Timeline view: the relation property naming what each row is blocked by. */
+	blockedBy?: string;
+	/** Timeline view: moving a blocker later moves the rows it blocks. */
+	shiftDependents?: boolean;
+	/** Dashboard view: what it lays out, in order. */
+	panels?: DashboardPanel[];
 	/** Properties hidden in this view only, leaving other views untouched. */
 	hiddenProperties?: string[];
 	/** Board: a second grouping, splitting each column. */

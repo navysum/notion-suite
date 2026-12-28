@@ -1,0 +1,238 @@
+/**
+ * The dashboard view: several views of a database, and charts and widgets, in a
+ * grid. Each panel is drawn by the renderer that draws it anywhere else.
+ */
+import { Menu, Notice, parseYaml } from "obsidian";
+import { DashboardPanel, PANEL_WIDTHS, PanelWidth, ViewConfig, VIEW_TYPES } from "../types";
+import { ViewContext } from "./context";
+import { parseChartBlock } from "./config";
+import { buildChartData } from "../charts/aggregate";
+import { renderChart } from "../charts/svg";
+import { buildWidgetConfig, renderWidget } from "../widgets/widget";
+import { InsertChartModal } from "../ui/modals";
+import { WidgetPanelModal } from "../ui/widgetPanelModal";
+import { renderDatabaseView } from "./renderer";
+import { saveViewSetting } from "./viewSetting";
+import { SurfaceState, surfaceState } from "./viewState";
+
+type Content = Omit<DashboardPanel, "width">;
+
+const WIDTH_LABELS: Record<PanelWidth, string> = {
+	third: "One third",
+	half: "Half",
+	wide: "Two thirds",
+	full: "Full width",
+};
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+export function renderDashboard(
+	container: HTMLElement,
+	ctx: ViewContext,
+	view: ViewConfig,
+	state: SurfaceState
+): void {
+	const panels = view.panels ?? [];
+	const save = (next: DashboardPanel[]) =>
+		saveViewSetting(ctx, view, "panels", JSON.stringify(next), { panels: next });
+
+	const dash = container.createDiv({ cls: "nfo-dash" });
+	const add = dash
+		.createDiv({ cls: "nfo-dash-bar" })
+		.createEl("button", { cls: "nfo-view-choice", text: "Add panel" });
+	add.addEventListener("click", (evt) =>
+		pickContent(ctx, evt, (content) => save([...panels, { ...content, width: "half" }]))
+	);
+	if (panels.length === 0) {
+		dash.createDiv({ cls: "nfo-empty-row", text: "No panels yet. Add a view, a chart or a widget." });
+	}
+
+	// A view panel keeps its search box and month on its own element, so that
+	// element has to outlive the redraw.
+	const previous = state.panelHosts;
+	const hosts = new Map<string, HTMLElement>();
+	state.panelHosts = hosts;
+	state.cleanup = () => {
+		for (const host of hosts.values()) {
+			const inner = surfaceState(host);
+			inner.cleanup?.();
+			inner.cleanup = undefined;
+		}
+	};
+
+	const grid = dash.createDiv({ cls: "nfo-dash-grid" });
+	panels.forEach((panel, at) => {
+		const { width = "half", ...content } = panel;
+		const box = grid.createDiv({ cls: `nfo-dash-panel nfo-dash-${width}` });
+		const head = box.createDiv({ cls: "nfo-dash-head" });
+		head.createSpan({ cls: "nfo-dash-title", text: panelTitle(content) });
+
+		const select = head.createEl("select", {
+			cls: "dropdown nfo-dash-width",
+			attr: { "aria-label": "Panel width" },
+		});
+		for (const each of PANEL_WIDTHS) {
+			select.createEl("option", { text: WIDTH_LABELS[each], attr: { value: each } });
+		}
+		select.value = width;
+		const change = (next: DashboardPanel) => save(panels.map((p, i) => (i === at ? next : p)));
+		select.addEventListener("change", () => change({ ...panel, width: select.value as PanelWidth }));
+
+		const tool = (label: string, text: string, run: (evt: MouseEvent) => void) => {
+			const button = head.createEl("button", { text, attr: { "aria-label": label, title: label } });
+			button.addEventListener("click", run);
+			return button;
+		};
+		const swap = (to: number) => {
+			const next = [...panels];
+			[next[at], next[to]] = [next[to], next[at]];
+			save(next);
+		};
+		tool("Move earlier", "↑", () => swap(at - 1)).disabled = at === 0;
+		tool("Move later", "↓", () => swap(at + 1)).disabled = at === panels.length - 1;
+		tool("Change panel", "✎", (evt) => {
+			const keep = (next: Content) => change({ ...next, width });
+			if (content.chart) editChart(ctx, content.chart, keep);
+			else if (content.widget) editWidget(ctx, content.widget, keep);
+			else pickContent(ctx, evt, keep);
+		});
+		tool("Remove panel", "×", () => save(panels.filter((_, i) => i !== at)));
+
+		const body = box.createDiv({ cls: "nfo-dash-body" });
+		let key = JSON.stringify(content);
+		while (hosts.has(key)) key += "+";
+		const host = previous?.get(key) ?? body.createDiv();
+		body.appendChild(host);
+		hosts.set(key, host);
+		renderPanel(host, ctx, content);
+	});
+}
+
+function panelTitle(content: Content): string {
+	if (content.view !== undefined) return content.view;
+	if (content.type) return capital(content.type);
+	if (content.chart) return "Chart";
+	return content.widget ? "Widget" : "Empty panel";
+}
+
+function problem(host: HTMLElement, text: string): void {
+	host.empty();
+	host.createDiv({ cls: "nfo-callout-error", text });
+}
+
+function chartConfig(ctx: ViewContext, chart: Record<string, unknown>) {
+	// JSON is YAML, so a panel's chart is read by the chart block's own parser.
+	return parseChartBlock(JSON.stringify({ database: ctx.schema.name, ...chart }));
+}
+
+function renderPanel(host: HTMLElement, ctx: ViewContext, content: Content): void {
+	if (content.chart) {
+		host.empty();
+		const { config, error } = chartConfig(ctx, content.chart);
+		const schema = config && ctx.store.get(config.database);
+		if (!config || !schema) {
+			problem(host, error ?? `No database called “${config?.database}”.`);
+			return;
+		}
+		renderChart(host, config, buildChartData(schema, ctx.store.rows(schema), config));
+		return;
+	}
+	if (content.widget) {
+		// A countdown to a fixed date must not be handed a database to search.
+		const raw =
+			content.widget.date === undefined
+				? { database: ctx.schema.name, ...content.widget }
+				: content.widget;
+		const { config, error } = buildWidgetConfig(raw);
+		if (!config) problem(host, error ?? "Could not read this widget.");
+		else renderWidget(host, ctx, config);
+		return;
+	}
+
+	const view = panelView(ctx, content);
+	if (!view) {
+		problem(
+			host,
+			content.view === undefined
+				? "This panel is empty. Change or remove it."
+				: `The saved view “${content.view}” no longer exists. Change or remove this panel.`
+		);
+		return;
+	}
+	const inner: ViewContext = {
+		...ctx,
+		embedded: true,
+		// A panel must not write its own settings into the dashboard's block.
+		persistKey: undefined,
+		requestEdit: undefined,
+		refresh: () => renderDatabaseView(host, inner, view),
+	};
+	renderDatabaseView(host, inner, view);
+}
+
+/** The view a panel shows: a saved view by name, or a plain view of one type. */
+function panelView(ctx: ViewContext, content: Content): ViewConfig | null {
+	const views = ctx.schema.views;
+	if (content.view !== undefined) {
+		const wanted = content.view.toLowerCase();
+		const saved =
+			views.find((v) => v.name.toLowerCase() === wanted) ?? views.find((v) => v.id === content.view);
+		return saved ? { ...saved } : null;
+	}
+	if (!content.type) return null;
+	// Settings chosen inside the panel are saved under the same id a page uses.
+	const id = `page-${ctx.schema.id}-${content.type}`;
+	const saved = views.find((v) => v.id === id);
+	return saved ? { ...saved } : { id, name: "", type: content.type, databaseId: ctx.schema.id };
+}
+
+function editChart(
+	ctx: ViewContext,
+	chart: Record<string, unknown> | undefined,
+	onPick: (content: Content) => void
+): void {
+	new InsertChartModal(
+		ctx.app,
+		ctx.store,
+		(block) => {
+			try {
+				const body = block.split("\n").slice(1).join("\n").replace(/```\s*$/, "");
+				const raw = parseYaml(body) as Record<string, unknown>;
+				// Left out, the panel follows its dashboard if the database is renamed.
+				if (raw.database === ctx.schema.name) delete raw.database;
+				onPick({ chart: raw });
+			} catch {
+				new Notice("Could not read that chart. A title or filter may need different punctuation.");
+			}
+		},
+		chart ? chartConfig(ctx, chart).config ?? undefined : undefined,
+		ctx.schema
+	).open();
+}
+
+function editWidget(
+	ctx: ViewContext,
+	widget: Record<string, unknown> | undefined,
+	onPick: (content: Content) => void
+): void {
+	new WidgetPanelModal(ctx.app, ctx.schema, widget, (next) => onPick({ widget: next })).open();
+}
+
+/** Offer everything a panel can show. A dashboard is not among them. */
+function pickContent(ctx: ViewContext, evt: MouseEvent, onPick: (content: Content) => void): void {
+	const menu = new Menu();
+	const entry = (title: string, run: () => void) =>
+		menu.addItem((item) => item.setTitle(title).onClick(run));
+	for (const saved of ctx.schema.views) {
+		if (saved.type === "dashboard" || !saved.name) continue;
+		entry(`Saved view: ${saved.name}`, () => onPick({ view: saved.name }));
+	}
+	menu.addSeparator();
+	for (const type of VIEW_TYPES) {
+		if (type !== "dashboard") entry(`${capital(type)} view`, () => onPick({ type }));
+	}
+	menu.addSeparator();
+	entry("Chart…", () => editChart(ctx, undefined, onPick));
+	entry("Widget…", () => editWidget(ctx, undefined, onPick));
+	menu.showAtMouseEvent(evt);
+}

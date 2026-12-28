@@ -232,7 +232,7 @@ Switching view type is even quicker: click the view-type button in the toolbar
 (**Table**, **Board**, …) and pick another. That choice is saved into the note,
 so it sticks — it isn't just a preview.
 
-### The six views
+### The views
 
 **Table** — a spreadsheet. Click any cell to edit it. Click a column header to sort,
 hide it, or set a **footer calculation** (sum, average, percent checked…). Rows with
@@ -258,7 +258,42 @@ that day. Arrows move between months.
 > whatever the size. A view's own `limit:` still wins.
 
 **Timeline** — a Gantt-style chart. Each row becomes a bar between a start and an end
-date. Scale it by day, week or month.
+date. Scale it by day, week or month. Drag a bar to move it and drag its ends to
+resize it (on a phone, press and hold first; from the keyboard, the arrow keys
+move a focused bar and Shift with an arrow moves its end). Times of day are kept.
+Under **Dependencies**, pick the relation property that means "Blocked by": an
+arrow runs from each blocker to what it blocks, and a row that starts before its
+blocker ends is outlined. **Shift dependents when a blocker moves later** (off by
+default) then pushes blocked rows forward by whole days, keeping their length,
+along the whole chain. Rows are never pulled earlier, and a loop of blockers is
+not followed round.
+
+**Feed** — the rows as a column of posts: icon, title, date, properties and the
+note's own text. Newest first unless the view sorts otherwise. The date is the
+note's creation time, or a date property you choose with the **Date** button above
+the feed. Long notes are cut off with **Show more**, and a feed inside a feed
+lists its posts without their text.
+
+**Map** — the rows as pins. Choose which property holds each row's place: it reads
+`51.5, -0.12`, `51.5° N, 0.12° W`, a two-item list, or a pasted Google, Apple,
+Bing or OpenStreetMap link that contains coordinates. Drag to move; zoom with the
+wheel, the buttons or the keyboard (arrows, `+`, `-`, `0` to fit). Pins that are
+close together become one, which zooms in or lists them. Rows without a usable
+location are listed under the map.
+
+**Dashboard** — several views of one database on one page, with charts and
+widgets. **Add panel** offers the database's saved views, a plain view of any
+type, a chart or a widget. Each panel has a width (one third to full), arrows to
+reorder it, ✎ to change it and × to remove it. A panel showing a saved view
+follows it by name, and says so if that view has been deleted. A dashboard cannot
+hold another dashboard.
+
+**The map and the network.** A map shows pins on a plain grid and contacts nobody
+until you press **Show map pictures**, under a sentence naming the server. From
+then on, that server receives your IP address and requests for the tiles of the
+area you are looking at. It is OpenStreetMap unless you change the address (https
+only) under *Settings → Maps*, where you can also turn the pictures off again. A
+new server is asked about again. Your rows are never sent anywhere.
 
 ### Widths, wrapping, freezing and colour
 
@@ -302,7 +337,7 @@ group: status
 | Key | What it does | Example |
 | --- | --- | --- |
 | `database` | Which database to show. Required. | `database: Tasks` |
-| `view` | `table`, `board`, `gallery`, `list`, `calendar` or `timeline`. Defaults to `table`. | `view: board` |
+| `view` | `table`, `board`, `gallery`, `list`, `calendar`, `timeline`, `feed`, `map` or `dashboard`. Defaults to `table`. | `view: board` |
 | `title` | A heading for this view. | `title: This week` |
 | `group` | Board columns. Needs a select, status, multi-select or checkbox property. | `group: status` |
 | `subgroup` | A second grouping that splits each board column. | `subgroup: priority` |
@@ -310,9 +345,13 @@ group: status
 | `limits` | Per-column card limits (WIP limits). | `limits: {Doing: 3}` |
 | `limit_mode` | `soft` (default), `ask` or `strict` — what a limit does on a drop. | `limit_mode: ask` |
 | `buckets` | Bucket a date grouping into overdue / today / this week / later. | `buckets: true` |
-| `date` | Which date property the calendar uses. | `date: due` |
+| `date` | Which date property the calendar or feed uses. | `date: due` |
 | `start` / `end` | The properties bounding each timeline bar. | `start: begins` |
 | `scale` | Timeline scale: `day`, `week` or `month`. | `scale: week` |
+| `location` | The property holding each row's coordinates on a map. | `location: place` |
+| `blocked_by` | Timeline: the relation property naming each row's blockers. | `blocked_by: blocked_by` |
+| `shift` | Timeline: move blocked rows when a blocker moves later. | `shift: true` |
+| `panels` | Dashboard panels, in order. Each has one of `view` (a saved view's name), `type`, `chart` or `widget` (the keys of those blocks), and optionally `width`: `third`, `half`, `wide`, `full`. | `panels: [{"type": "board", "width": "full"}]` |
 | `cover` | Which property holds the card image (gallery/board). | `cover: cover` |
 | `size` | Gallery card size: `small`, `medium`, `large`. | `size: large` |
 | `properties` | Which properties to show, in this order. | `properties: [status, due]` |
@@ -957,11 +996,13 @@ report for every listed plugin:
   writes property values into their frontmatter. That is the entire point of it.
 - **The network: only if you ask.** No telemetry, no accounts, no remote calls.
   Charts are drawn locally as SVG, with no charting library, and nothing is
-  loaded from a CDN. The **one** exception is a page cover set to an `http(s)`
-  address — common in Notion exports — which has to be fetched from that server
-  to be shown, telling it your IP address and when you opened the note. That is
-  **off by default**; turn it on under *Load covers from the web*. Covers stored
-  in your vault always work and never touch the network.
+  loaded from a CDN. There are two exceptions, both **off until you say so**. A
+  page cover set to an `http(s)` address — common in Notion exports — has to be
+  fetched from that server to be shown, telling it your IP address and when you
+  opened the note; turn it on under *Load covers from the web*. Covers stored in
+  your vault always work and never touch the network. A **map** view can load map
+  pictures from a tile server (OpenStreetMap by default), which then learns your
+  IP address and which area you look at; it asks on the map itself first.
 - **Your clipboard: never.** Nothing is read from or written to it.
 - **Code execution: never.** The formula engine is a hand-written parser, not
   `eval` — a build-failing test enforces that, and another fails the build if
@@ -1125,11 +1166,16 @@ src/
     recur.ts         repeating rows
     currency.ts      money values and currency formatting
     csv.ts           CSV export
+    dependencies.ts  "Blocked by": conflicts and shifting dates
   views/
     renderer.ts      toolbar, search, dispatch to a view
     context.ts       shared view context: guarded writes, opening a row
     viewState.ts     per-view state that has to survive a re-render
-    table.ts board.ts gallery.ts list.ts calendar.ts timeline.ts
+    table.ts board.ts gallery.ts list.ts calendar.ts timeline.ts feed.ts
+    map.ts           the map view and its consent
+    dashboard.ts     the dashboard view and its panels
+    timelineEdit.ts  dragging timeline bars, dependency arrows
+    viewSetting.ts   settings chosen inside a view, and per-render cleanup
     cells.ts         the editable cell widgets
     config.ts        parses ```notion-db and ```notion-chart blocks
     blockEdit.ts     writing settings back into a note's code block
@@ -1150,6 +1196,7 @@ src/
     modals.ts        create database, insert view, insert chart, import folder
     propertyModal.ts create/edit/delete a property, including rollups
     confirmModal.ts  confirm() and choose() dialogs
+    widgetPanelModal.ts a dashboard's widget settings
     bulkModal.ts     setting one property across many rows
     filterBuilder.ts click-to-build filters and sorts
     propertyPanel.ts a row's properties at the top of its own note
@@ -1166,6 +1213,7 @@ src/
     async.ts         fire-and-forget work that reports its failures
     dates.ts         ISO YYYY-MM-DD date helpers
     dom.ts           element factory over Obsidian's createEl
+    geo.ts           reading coordinates; map projection
     text.ts          turning unknown values into display text
 ```
 
