@@ -141,6 +141,12 @@ export function rowContextMenu(ctx: ViewContext, path: string, event: MouseEvent
 	menu.addSeparator();
 	menu.addItem((item) =>
 		item
+			.setTitle("Duplicate")
+			.setIcon("copy")
+			.onClick(() => runWrite(ctx, "duplicate that row", ctx.store.duplicateRow(ctx.schema, path)))
+	);
+	menu.addItem((item) =>
+		item
 			.setTitle("Save as template")
 			.setIcon("copy-plus")
 			.onClick(() => {

@@ -567,6 +567,13 @@ property across every ticked row at once — the fastest way to re-triage a
 backlog. Deleting from that bar asks first, and tells you how many sub-items
 are about to be orphaned so you can take them too.
 
+### Duplicating a row
+
+Right-click a row and choose **Duplicate**. The copy sits beside the original with
+the next free name, the same properties and page content, and its own unique ID.
+Two-way relations are updated to name it. Sub-items stay with the original, since
+a row has one parent.
+
 ### Row templates
 
 Right-click a row and choose **Save as template** to start new rows with the same

@@ -554,6 +554,36 @@ export class DatabaseStore extends Events {
 	}
 
 	/**
+	 * Copy a row: its values and body, under a free name and with its own id.
+	 */
+	async duplicateRow(schema: DatabaseSchema, rowPath: string): Promise<TFile | null> {
+		const source = this.getFile(rowPath);
+		if (!source) return null;
+		const folder = rowPath.slice(0, Math.max(0, rowPath.lastIndexOf("/")));
+		const content = await this.app.vault.read(source);
+		const copy = await this.createFree(folder, source.basename, content);
+
+		const ids: [string, number][] = [];
+		for (const prop of schema.properties) {
+			if (prop.type === "uniqueid") ids.push([prop.id, await this.nextUniqueId(schema)]);
+		}
+		let values: Record<string, unknown> = {};
+		await this.app.fileManager.processFrontMatter(copy, (frontmatter: Record<string, unknown>) => {
+			for (const [key, id] of ids) frontmatter[key] = id;
+			// A sub-item has one parent, so the children stay with the original.
+			for (const prop of schema.properties) {
+				const mirrorsParent =
+					prop.relationDatabaseId === schema.id && prop.reverseProperty === schema.parentProperty;
+				if (mirrorsParent && schema.parentProperty) delete frontmatter[prop.id];
+			}
+			values = { ...frontmatter };
+		});
+		await this.linkNewRow(schema, copy, values);
+		this.invalidate();
+		return copy;
+	}
+
+	/**
 	 * Rename a row, saying what happened.
 	 *
 	 * This used to return silently when the new name was taken, so the title
