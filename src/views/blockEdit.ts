@@ -118,6 +118,8 @@ function blockAt(
 ): { indent: string; body: string } | null {
 	const open = FENCE.exec(lines[lineStart] ?? "");
 	if (!open || open[3] !== language || lineEnd <= lineStart || lineEnd >= lines.length) return null;
+	// `>- ` has one space fewer than the lines under it need, as the quote mark takes one of theirs.
+	if (/>(?:[-*+]|\d+[.)])/.test(open[1])) return null;
 	// A quote mark is repeated on every line of the block; a list marker is not.
 	const indent = open[1].replace(/[^\s>]/g, " ");
 	const inside: string[] = [];

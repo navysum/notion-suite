@@ -796,6 +796,25 @@ test("a list block with no closing fence of its own never reaches a later item's
 	}
 });
 
+/** A quote mark takes one space after it, so `>- ` has one space fewer than the lines under it would need. */
+test("a list in a quote with no space after the mark is left alone", async () => {
+	for (const text of [
+		// Unclosed, and a later item's fence is close enough to look like its own.
+		">- ~~~notion-db\n>   database: A\n>  - buy milk\n>  - call mum\n>  ~~~js\n>  code\n>  ~~~",
+		// Closed, but the settings would be written one space short and drop out of the item.
+		">- ```notion-db\n>   database: A\n>   ```",
+		"> >1. ```notion-db\n> >    database: A\n> >    ```",
+	]) {
+		const { ok, after, said } = await editBlock(text, 0, text.split("\n").length - 1, () => "database: C");
+		assert.equal(after, text);
+		assert.equal(ok, false);
+		assert.match(said, /Couldn't tell which block this is/);
+	}
+	// With the space it is read as before.
+	const spaced = "> - ```notion-db\n>   database: A\n>   ```";
+	assert.equal((await editBlock(spaced, 0, 2, () => "database: C")).after, "> - ```notion-db\n>   database: C\n>   ```");
+});
+
 test("a list block indented with tabs or more deeply than its fence is still found", async () => {
 	for (const text of [
 		"- ```notion-db\n\tdatabase: T\n\tview: board\n  ```\n- last",

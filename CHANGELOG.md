@@ -12,6 +12,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   closing fence, so saving its settings replaced everything between with the new
   settings. A block in a list now ends at the first line indented less than its fence,
   and if it has no closing fence there, the note is left alone and you are told.
+  A list in a quote written `>- `, with no space after the quote mark, is left alone too,
+  as its text could not be written back in place.
   This was also true of 1.9.0 and 1.10.0.
 - **CSV import read `1,250` as 1.25 when another cell in the column was `2,00`.**
   Such a column now shows its decimal mark in the import window, with the first cell
