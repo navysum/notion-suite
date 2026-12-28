@@ -30,6 +30,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   cannot be read with certainty is now shown as text if the note holds a web address.
   A tag with `%%` inside it is always shown as text. So is a tag whose picture is
   written as an unquoted data address with a web address after it.
+  Five more ways were found by a security review and closed, none new in 1.10.1 but all
+  also in 1.10.0: a picture whose description starts with `[`, a diagram (`mermaid`) node
+  with a picture, a drawing (`svg`) attribute such as `mask` or `fill` holding a web address
+  written in disguise, a tag that spans lines and could be rewritten by a link definition,
+  and a formula's `\style` that sets a cursor picture. A diagram with a picture node is
+  now shown as text when the note holds a web address.
 
 ## 1.10.0
 

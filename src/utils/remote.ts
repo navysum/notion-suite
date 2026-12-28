@@ -37,7 +37,7 @@ function isLocalImage(address: string): boolean {
  */
 function endIsClear(text: string): boolean {
 	const tag = CLEAR_TAG.exec(text)?.[0];
-	return tag !== undefined && !/[\r\n][ \t]*\/?>$|%%/.test(tag);
+	return tag !== undefined && !/[\r\n]|%%/.test(tag);
 }
 
 /** Whether a raw HTML tag, given what follows its name, would load from the web. */
@@ -46,8 +46,8 @@ function tagLoads(name: string, written: string): boolean {
 	const attributes = written.replace(/[\r\n][\s>]*/g, "\n");
 	const source =
 		name === "a"
-			? /\bstyle\s*=|url\s*\(/i
-			: /\b(src|srcset|srcdoc|poster|data|background|style|href)\s*=|url\s*\(/i;
+			? /\b(style|fill|stroke|filter|mask|clip-path|cursor|marker(-start|-mid|-end)?)\s*=|url\s*\(/i
+			: /\b(src|srcset|srcdoc|poster|data|background|style|href|fill|stroke|filter|mask|clip-path|cursor|marker(-start|-mid|-end)?)\s*=|url\s*\(/i;
 	if (name !== "style" && !source.test(attributes)) return false;
 	const packed = attributes
 		// A picture's own data address ends where its value does; run on, it swallows the next address.
@@ -55,6 +55,11 @@ function tagLoads(name: string, written: string): boolean {
 		.replace(/\s+/g, "")
 		.replace(/([="'(])(app:\/\/|file:\/\/\/(?!\/))/gi, "$1");
 	return /https?:|\/\//i.test(packed) || DISGUISED.test(packed);
+}
+
+/** Whether text holds something that reads as a web address. A formula is full of backslashes, so it skips those. */
+function reaches(text: string, backslashes = true): boolean {
+	return /https?:|\/\//i.test(text) || (backslashes ? DISGUISED : /&(#|colon|sol|bsol|tab|newline)/i).test(text);
 }
 
 /** Remote pictures become links, and HTML that would load something shows as text. */
@@ -73,17 +78,27 @@ export function withoutRemote(markdown: string): string {
 			return mark;
 		}
 	);
-	return html
+	// A diagram node can hold a picture, so such a diagram is shown as the text it is.
+	const diagrams = html.replace(
+		/((?:`{3,}|~{3,})[ \t]*)mermaid(?![\w-])([\s\S]*?)(?=`{3,}|~{3,}|(?![\s\S]))/gi,
+		(whole: string, open: string, body: string) =>
+			/@\s*\{/.test(body) && reaches(body) ? `${open}text${body}` : whole
+	);
+	const web = reaches(markdown, false);
+	return diagrams
 		.split(FENCE_OR_CODE)
 		.map((part, i) => {
 			const code = i % 2 === 1;
 			const text = code
 				? part
-				: part.replace(LINKED_IMAGE, (whole: string, alt: string, address: string) =>
-						isLocalImage(address) ? whole : `[${alt || "image"}`
-					);
+				: part
+						.replace(LINKED_IMAGE, (whole: string, alt: string, address: string) =>
+							isLocalImage(address) ? whole : `[${alt || "image"}`
+						)
+						// A formula's `\style` can set a cursor picture, which a safe mode lets through.
+						.replace(/\\style(?=\s*\{)/g, (mark: string) => (web ? `\\${BREAK}style` : mark));
 			return text.replace(
-				/(\\*)(!+)\[(?!\[)/g,
+				/(\\*)(!+)\[(?!\[[^[\]\n]+\]\])/g,
 				(mark: string, slashes: string, bangs: string, at: number, whole: string) => {
 					// An escaped mark is not an image to begin with.
 					if (slashes.length % 2 === 1 && bangs.length === 1) return mark;

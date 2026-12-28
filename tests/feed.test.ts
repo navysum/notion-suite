@@ -319,6 +319,33 @@ test("a picture's data address does not hide a web address after it", async () =
 	assert.equal((await drawn(embedded)).raw, embedded);
 });
 
+/** Found by a security review: five more ways to load from the web that the filter let through. */
+test("a note cannot load from the web through an odd picture, diagram, drawing, tag or formula", async () => {
+	const cases: [string, RegExp][] = [
+		// An alt text that starts with a bracket is not an embed.
+		["![[1] Fig](https://x.example/p.png)", /!\[/],
+		["[![[1] Fig](https://x.example/p.png)](https://page.example)", /!\[/],
+		// A diagram node can hold a picture.
+		['```mermaid\nflowchart TD\nA@{ img: "https://x.example/p.png", label: "x", w: 60, h: 60 }\n```', /mermaid/],
+		['- ```mermaid\n  flowchart TD\n  A@{ img: "https://x.example/p.png", label: "x" }\n  ```', /mermaid/],
+		// A paint attribute's address, with `url(` disguised.
+		['<svg><path d="M0 0L9 9" mask="&#117;rl(https://x.example/a.svg#a)"/></svg>', /<path/],
+		['<svg><path d="M0 0L9 9" marker-start="u\\72l(https://x.example/a.svg#a)"/></svg>', /<path/],
+		['<svg><rect width=9 height=9 fill="url&lpar;https://x.example/a.svg#a)"/></svg>', /<rect/],
+		// A tag that looks whole, until Obsidian drops the definition line that holds its closing quote.
+		['<div title="\n\n[d]: u \'x">\'\n\n[t](x/style=background:url(https://x.example/p.png);a:)', /<div/],
+		// A formula's cursor.
+		["$\\style{cursor:url(https://x.example/c.png),auto}{x}$", /\\style/],
+	];
+	for (const [text, loads] of cases) {
+		const { raw } = await drawn(text);
+		assert.doesNotMatch(raw, loads, text);
+	}
+	// A note with no web address in it, and a diagram with no picture, are left alone.
+	const calm = ["```mermaid\nflowchart TD\nA --> B\n```", "$\\style{color:red}{x}$", "<svg><path fill=red d=\"M0 0\"/></svg>"].join("\n\n");
+	assert.equal((await drawn(calm)).raw, calm);
+});
+
 test("what is stored in the vault, links and code samples are left as written", async () => {
 	const local = [
 		'![a](Pics/a%20(1).png "t") ![b](<a b.jpg>) ![c](data:image/png;base64,AA//BB) ![[p.png]]',
