@@ -226,7 +226,7 @@ test("replacing a key also replaces a value written over several lines", () => {
 });
 
 test("every view type can be picked, and the new ones have slash commands", () => {
-	for (const type of ["feed", "map", "dashboard"] as const) {
+	for (const type of ["feed", "map", "dashboard", "form"] as const) {
 		assert.ok(VIEW_TYPES.includes(type));
 		assert.ok(
 			slashCommands().some((c) => c.action === "insert-view" && c.viewType === type),

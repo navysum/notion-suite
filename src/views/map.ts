@@ -1,11 +1,13 @@
 import { Menu } from "obsidian";
-import { DatabaseRow, PropertyDef, ViewConfig } from "../types";
+import { ColorRule, DatabaseRow, PropertyDef, ViewConfig } from "../types";
 import { openRow, rowContextMenu, runWrite, ViewContext } from "./context";
 import { findProperty } from "../db/query";
 import { asText } from "../utils/text";
 import { Camera, fitCamera, MAX_ZOOM, MIN_ZOOM, parseCoordinates, Point, project, TILE_SIZE, unproject } from "../utils/geo";
 import type { NotionSettings } from "../settings";
 import { choiceButton, renderScope, saveViewSetting } from "./viewSetting";
+import { conditionText } from "./config";
+import { colorItem, paint, rowColors } from "./ruleColors";
 import { SurfaceState } from "./viewState";
 
 export interface MapAccess {
@@ -20,12 +22,20 @@ const PLACE_TYPES = ["text", "url", "multiselect", "person", "formula", "rollup"
 /** Pins closer than this on screen are drawn as one. */
 const MERGE_PX = 28;
 
+/** Fill in a tile address. `{s}` is the subdomain some servers ask for. */
+function tileUrl(template: string, z: number, x: number, y: number): string {
+	const parts: Record<string, string> = { s: "a", z: String(z), x: String(x), y: String(y) };
+	return template.replace(/\{([szxy])\}/g, (_whole, part: string) => parts[part]);
+}
+
 /** The server a tile address contacts, or null when it may not be used. */
 export function tileHost(template: string): string | null {
 	if (!["{z}", "{x}", "{y}"].every((part) => template.includes(part))) return null;
 	try {
-		const url = new URL(template.replace(/\{[szxy]\}/g, "a"));
-		return url.protocol === "https:" ? url.host : null;
+		const url = new URL(tileUrl(template, 1, 2, 3));
+		// An address that changes with the tile would reach servers nobody agreed to.
+		const same = url.host === new URL(tileUrl(template, 4, 5, 6)).host;
+		return url.protocol === "https:" && same ? url.host : null;
 	} catch {
 		return null;
 	}
@@ -34,6 +44,7 @@ export function tileHost(template: string): string | null {
 interface Pin {
 	row: DatabaseRow;
 	at: Point;
+	rule?: ColorRule;
 }
 
 export function renderMap(
@@ -53,7 +64,7 @@ export function renderMap(
 	const missing: DatabaseRow[] = [];
 	for (const row of rows) {
 		const at = parseCoordinates(row.values[prop.id]);
-		if (at) pins.push({ row, at });
+		if (at) pins.push({ row, at, rule: rowColors(ctx.schema, view, row).row });
 		else missing.push(row);
 	}
 
@@ -132,11 +143,7 @@ export function renderMap(
 					if (!img) {
 						img = tileLayer.createEl("img", { cls: "nfo-map-tile", attr: { alt: "" } });
 						img.draggable = false;
-						img.src = access.prefs.mapTileUrl
-							.replace("{s}", "a")
-							.replace("{z}", String(at.zoom))
-							.replace("{x}", String(((x % count) + count) % count))
-							.replace("{y}", String(y));
+						img.src = tileUrl(access.prefs.mapTileUrl, at.zoom, ((x % count) + count) % count, y);
 						tiles.set(key, img);
 					}
 					img.style.left = `${Math.round(x * TILE_SIZE - centre.x)}px`;
@@ -178,13 +185,16 @@ export function renderMap(
 		for (const group of groups) {
 			const [first] = group.pins;
 			const many = group.pins.length > 1;
-			const names = group.pins.map((p) => p.row.name).join(", ");
-			const label = many ? `${group.pins.length} rows: ${names}` : first.row.name;
+			const names = group.pins
+				.map((p) => (p.rule ? `${p.row.name} (${conditionText(p.rule.filter)})` : p.row.name))
+				.join(", ");
+			const label = many ? `${group.pins.length} rows: ${names}` : names;
 			const button = pinLayer.createEl("button", {
 				cls: many ? "nfo-map-pin nfo-map-cluster" : "nfo-map-pin",
 				text: many ? String(group.pins.length) : first.row.icon ?? "",
 				attr: { "aria-label": label, title: label },
 			});
+			if (group.pins.every((p) => p.rule === first.rule)) paint(button, first.rule);
 			button.style.left = `${Math.round(group.x)}px`;
 			button.style.top = `${Math.round(group.y)}px`;
 			if (!many) {
@@ -256,23 +266,27 @@ export function renderMap(
 	}
 
 	// --- moving about ---
-	let drag: { x: number; y: number; from: Camera } | null = null;
+	let drag: { id: number; x: number; y: number; from: Camera } | null = null;
 	const doc = map.ownerDocument;
 	const onMove = (evt: PointerEvent) => {
-		if (drag) moveTo(drag.from, drag.x - evt.clientX, drag.y - evt.clientY);
+		if (drag?.id === evt.pointerId) moveTo(drag.from, drag.x - evt.clientX, drag.y - evt.clientY);
 	};
-	const onUp = () => {
+	const stop = () => {
 		drag = null;
 		doc.removeEventListener("pointermove", onMove);
 		doc.removeEventListener("pointerup", onUp);
 		doc.removeEventListener("pointercancel", onUp);
 	};
-	scope.register(onUp);
+	const onUp = (evt: PointerEvent) => {
+		if (drag?.id === evt.pointerId) stop();
+	};
+	scope.register(stop);
 	map.addEventListener("pointerdown", (evt) => {
-		if (evt.button > 0 || (evt.target as Element).closest("button, a")) return;
+		// One finger moves the map; a second must not pull it somewhere else.
+		if (evt.button > 0 || (drag && drag.id !== evt.pointerId) || (evt.target as Element).closest("button, a")) return;
 		evt.preventDefault();
 		map.focus();
-		drag = { x: evt.clientX, y: evt.clientY, from: camera() };
+		drag = { id: evt.pointerId, x: evt.clientX, y: evt.clientY, from: camera() };
 		doc.addEventListener("pointermove", onMove);
 		doc.addEventListener("pointerup", onUp);
 		doc.addEventListener("pointercancel", onUp);
@@ -324,10 +338,11 @@ export function renderMap(
 		const list = section.createDiv({ cls: "nfo-map-missing-list" });
 		for (const row of missing) {
 			const written = asText(row.values[prop.id]);
-			const item = list.createEl("button", {
-				cls: "nfo-map-missing-item",
+			const item = list.createEl("button", { cls: "nfo-map-missing-item" });
+			const title = item.createSpan({
 				text: written ? `${row.name} (could not read “${written}”)` : row.name,
 			});
+			colorItem(ctx.schema, view, row, { item, title, shown: [prop.id] });
 			item.addEventListener("click", (evt) => openRow(ctx, row.path, evt));
 			item.addEventListener("contextmenu", (evt) => rowContextMenu(ctx, row.path, evt));
 		}

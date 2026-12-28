@@ -306,12 +306,13 @@ Wrapping on wraps long cells and off cuts them off with an ellipsis; a view you
 have never switched looks as it always did. Freezing keeps the name column in
 place while the table scrolls sideways.
 
-**Colour rules** are in every view's **⋯** menu. Each rule is a condition, a
-colour, and what to colour: the whole row or one property's cell. They are tried
-in order, and the first match wins for the row, and for each cell. Where the
-values a rule reads are not on screen, the condition is written beside the item,
-so colour is never the only sign. A cell rule has nothing to colour in a view
-that does not show that property.
+**Colour rules** are in the **⋯** menu of every view that shows rows, which is all
+but forms and dashboards. Each rule is a condition, a colour, and what to colour:
+the whole row or one property's cell. They are tried in order, and the first match
+wins for the row, and for each cell. Where the values a rule reads are not on
+screen, the condition is written beside the item, or in a map pin's label, so
+colour is never the only sign. A cell rule has nothing to colour in a view that
+does not show that property.
 
 In a block:
 

@@ -2361,12 +2361,12 @@ body.nfo-typography hr {
 .nfo-feed-post {
 	border: 1px solid var(--nfo-border);
 	border-radius: var(--nfo-radius-lg);
-	background: var(--nfo-surface);
+	background-color: var(--nfo-surface);
 	padding: 12px 16px;
 }
 .nfo-feed-head { display: flex; align-items: baseline; gap: 8px; }
 button.nfo-feed-title {
-	background: none;
+	background-color: transparent;
 	box-shadow: none;
 	border: 0;
 	padding: 0;
@@ -2437,6 +2437,12 @@ button.nfo-feed-title {
 	cursor: pointer;
 }
 .nfo-map button.nfo-map-cluster { width: 30px; height: 30px; font-weight: 600; }
+/* A tint is too faint on its own against the map, so the edge is dark. */
+.nfo-map button.nfo-map-pin.nfo-rule {
+	background: linear-gradient(var(--nfo-rule-bg), var(--nfo-rule-bg)), var(--nfo-surface);
+	border-color: var(--nfo-color-fg);
+	color: var(--nfo-color-fg);
+}
 .nfo-map-credit {
 	position: absolute;
 	right: 0;

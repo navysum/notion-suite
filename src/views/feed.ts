@@ -8,6 +8,7 @@ import { formatDate, parseDate } from "../utils/dates";
 import { asList } from "../utils/text";
 import { runDetached } from "../utils/async";
 import { choiceButton, renderScope, saveViewSetting } from "./viewSetting";
+import { colorItem, markProp } from "./ruleColors";
 import { SurfaceState } from "./viewState";
 
 /** A body longer than either of these is cut until "Show more". */
@@ -73,7 +74,12 @@ function cutBody(markdown: string): string | null {
 	return kept.join("\n");
 }
 
-function renderProps(parent: HTMLElement, ctx: ViewContext, row: DatabaseRow, props: PropertyDef[]): void {
+function renderProps(
+	parent: HTMLElement,
+	ctx: ViewContext,
+	row: DatabaseRow,
+	props: PropertyDef[]
+): HTMLElement {
 	const meta = parent.createDiv({ cls: "nfo-feed-props" });
 	for (const prop of props) {
 		const value = row.values[prop.id];
@@ -87,7 +93,9 @@ function renderProps(parent: HTMLElement, ctx: ViewContext, row: DatabaseRow, pr
 		} else {
 			field.createSpan({ text: formatValue(prop, value) });
 		}
+		markProp(meta, prop.id);
 	}
+	return meta;
 }
 
 export function renderFeed(
@@ -130,7 +138,8 @@ export function renderFeed(
 		const title = head.createEl("button", { cls: "nfo-row-title nfo-feed-title", text: row.name });
 		title.addEventListener("click", (evt) => openRow(ctx, row.path, evt));
 		head.createSpan({ cls: "nfo-feed-date", text: formatDate(postDate(dateProp, row)) });
-		renderProps(post, ctx, row, shownProps);
+		const meta = renderProps(post, ctx, row, shownProps);
+		colorItem(ctx.schema, view, row, { item: post, title, meta, shown: [dateProp?.id] });
 		post.addEventListener("contextmenu", (evt) => rowContextMenu(ctx, row.path, evt));
 
 		const body = post.createDiv({ cls: "nfo-feed-body" });

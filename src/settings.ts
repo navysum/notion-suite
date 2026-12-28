@@ -218,7 +218,7 @@ export class NotionSettingTab extends PluginSettingTab {
 							validate: (value) =>
 								tileHost(value)
 									? undefined
-									: "Enter an https address containing {z}, {x} and {y}.",
+									: "Enter an https address with {z}, {x} and {y} after the server's name.",
 						},
 					},
 					{

@@ -24,7 +24,7 @@ import { applyFilter } from "../src/db/query";
 import { createInlineRow } from "../src/views/table";
 import { DatabaseStore } from "../src/db/store";
 import { toISODate } from "../src/utils/dates";
-import { ColorRule, DatabaseRow, DatabaseSchema, ViewConfig } from "../src/types";
+import { ColorRule, DatabaseRow, DatabaseSchema, VIEW_TYPES, ViewConfig } from "../src/types";
 
 function day(offset: number): string {
 	const d = new Date();
@@ -414,6 +414,7 @@ for (const [type, selector] of [
 	["list", ".nfo-list-item"],
 	["calendar", ".nfo-calendar-event"],
 	["timeline", ".nfo-timeline-bar"],
+	["feed", ".nfo-feed-post"],
 ] as const) {
 	test(`the ${type} view applies the rules`, () => {
 		const { container } = mount(
@@ -425,6 +426,24 @@ for (const [type, selector] of [
 		assert.match(coloured[0].textContent ?? "", /late/);
 	});
 }
+
+test("a feed colours one property, and explains a rule it shows no reason for", () => {
+	const { container } = mount(
+		view({ type: "feed", hiddenProperties: ["note"], colorRules: rulesOf("red Due when Note is a, b") })
+	);
+	const post = all(container, ".nfo-feed-post").find((el) => /late/.test(el.textContent ?? ""))!;
+	assert.equal(painted(post), undefined);
+	assert.equal(painted(post.querySelector('[data-nfo-prop="due"]')), "red");
+	assert.deepEqual(texts(post, ".nfo-rule-note"), ["Note is a, b"]);
+});
+
+test("colour rules are offered only where there are rows to colour", () => {
+	for (const type of VIEW_TYPES) {
+		const { container } = mount(view({ type }));
+		openMore(container);
+		assert.equal(menuTitles().includes("Colour rules…"), !["form", "dashboard"].includes(type), type);
+	}
+});
 
 test("a card colours the one property a cell rule names, and explains unseen ones", () => {
 	const { container } = mount(
