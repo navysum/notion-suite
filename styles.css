@@ -2426,7 +2426,8 @@ button.nfo-feed-title {
 .nfo-view-needs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; }
 .nfo-view-needs > div { flex-basis: 100%; }
 .nfo-map-bar { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 6px; }
-.nfo-map-consent {
+.nfo-map-consent,
+.nfo-map-search-consent {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -2436,6 +2437,9 @@ button.nfo-feed-title {
 	border: 1px solid var(--nfo-border-strong);
 	border-radius: var(--nfo-radius);
 }
+.nfo-map-finder { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.nfo-map-finder > div { flex-basis: 100%; }
+.nfo-map-search { flex: 1; min-width: 8em; }
 .nfo-map-note { color: var(--nfo-muted); font-size: 0.85em; margin-bottom: 6px; }
 .nfo-map {
 	position: relative;

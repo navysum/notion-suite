@@ -97,6 +97,38 @@ export function parseCoordinates(value: unknown): Point | null {
 	return /^(https?:|geo:)/i.test(link) ? fromLink(link) : fromText(link);
 }
 
+// --- searching for a place ----------------------------------------------------
+
+/** Fill a search address with what was typed. */
+export function searchUrl(template: string, query: string): string {
+	return template.replace(/\{q\}/g, encodeURIComponent(query));
+}
+
+/** The server a search address contacts, or null when it may not be used. */
+export function searchHost(template: string): string | null {
+	if (!template.includes("{q}")) return null;
+	try {
+		const url = new URL(searchUrl(template, "a"));
+		// What is typed must never decide which server is reached.
+		const same = url.host === new URL(searchUrl(template, "b.c/@d:1")).host;
+		return url.protocol === "https:" && same ? url.host : null;
+	} catch {
+		return null;
+	}
+}
+
+/** The first place in a geocoder's answer: a list with lat and lon, or GeoJSON. */
+export function firstPlace(answer: unknown): Point | null {
+	const object = (value: unknown) =>
+		value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+	const features = object(answer)?.features;
+	const first = object(Array.isArray(answer) ? answer[0] : Array.isArray(features) ? features[0] : null);
+	const coordinates = object(first?.geometry)?.coordinates;
+	// GeoJSON writes longitude first.
+	if (Array.isArray(coordinates)) return coordinates.length === 2 ? parseCoordinates([coordinates[1], coordinates[0]]) : null;
+	return first ? parseCoordinates([first.lat, first.lon]) : null;
+}
+
 // --- projection -------------------------------------------------------------
 
 export const TILE_SIZE = 256;

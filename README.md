@@ -290,7 +290,9 @@ on *Load covers from the web*.
 Bing or OpenStreetMap link that contains coordinates. Drag to move; zoom with the
 wheel, the buttons or the keyboard (arrows, `+`, `-`, `0` to fit). Pins that are
 close together become one, which zooms in or lists them. Rows without a usable
-location are listed under the map.
+location are listed under the map. Type a place into **Find a place** (an address, a
+town, a landmark) and press Enter to move the map there; it asks before the first
+search, as below.
 
 **Dashboard** — several views, charts and widgets on one page, from one database or
 from several. **Add panel** offers the database's saved views, a plain view of any
@@ -311,6 +313,14 @@ then on, that server receives your IP address and requests for the tiles of the
 area you are looking at. It is OpenStreetMap unless you change the address (https
 only) under *Settings → Maps*, where you can also turn the pictures off again. A
 new server is asked about again. Your rows are never sent anywhere.
+
+The search box above the map is separate. Its first search shows a sentence naming
+the server (Nominatim, at OpenStreetMap, unless you change the address under
+*Settings → Maps → Place search address*) and says that **what you type** is sent to
+it, along with your IP address. Nothing is sent until you press **Search** there, and
+it is asked again for a new server. Agreeing to the pictures does not agree to this, nor
+the other way round. *Place search* in the same settings turns it off again. Only the
+words you typed are sent: never your rows, their places or the map you were looking at.
 
 ### Widths, wrapping, freezing and colour
 
@@ -1162,8 +1172,9 @@ title, sub-items, page content, and nested pages.
   entry has one date: a range runs on the timeline.
 - **Created by** and **Last edited by** have no equivalent, as a vault has one owner.
 - **The block-level drag handle** isn't reproduced; Obsidian's editor is text-first.
-- **Synced blocks** live in a note of their own, and are edited through an **Edit**
-  button rather than by typing straight into a copy.
+- **Synced blocks** live in a note of their own, and a copy is edited by
+  double-clicking it, which opens a small editor, rather than by typing in the page's
+  own text.
 
 Everything else in this README works today.
 
@@ -1178,7 +1189,7 @@ report for every listed plugin:
   writes property values into their frontmatter. That is the entire point of it.
 - **The network: only if you ask.** No telemetry, no accounts, no remote calls.
   Charts are drawn locally as SVG, with no charting library, and nothing is
-  loaded from a CDN. There are two exceptions, both **off until you say so**.
+  loaded from a CDN. There are three exceptions, all **off until you say so**.
   - **Pictures with a web address**, common in Notion exports, have to be fetched
     from their server to be shown, telling it your IP address and when you looked.
     One setting, *Load covers from the web*, decides for page covers, for the
@@ -1190,8 +1201,12 @@ report for every listed plugin:
   - **A map** can load map pictures from a tile server (OpenStreetMap by default),
     which then learns your IP address and which area you look at. It asks on the map
     itself first.
+  - **A place search** on a map sends the words you typed to a search server
+    (Nominatim, at OpenStreetMap, by default), which then learns your IP address and
+    what you looked for. It asks on the map before the first search, separately from
+    the pictures, and nothing is sent when you only move the map.
 
-  Neither changes what Obsidian and other plugins do: a note you open loads its own
+  None of these changes what Obsidian and other plugins do: a note you open loads its own
   web pictures as it always has, and a block that something else draws inside a feed
   post, such as Mermaid or Dataview, follows that thing's rules.
 - **Your clipboard: never.** Nothing is read from or written to it.

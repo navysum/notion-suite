@@ -5,6 +5,7 @@ import {
 	MarkdownView,
 	Notice,
 	Plugin,
+	requestUrl,
 	TFile,
 } from "obsidian";
 import { DEFAULT_SETTINGS, NotionSettingTab, NotionSettings } from "./settings";
@@ -480,6 +481,11 @@ export default class NotionForObsidian extends Plugin {
 		return {
 			prefs: this.settings,
 			save: () => runDetached("remember that", () => this.saveSettings()),
+			// Only called by a map after the user agreed to that search server.
+			find: async (url) => {
+				const answer = await requestUrl({ url, headers: { Accept: "application/json" } });
+				return answer.json as unknown;
+			},
 		};
 	}
 

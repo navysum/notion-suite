@@ -4,12 +4,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { all, click, host, installDom, texts } from "./dom";
+import { all, click, host, installDom, settle, texts, type } from "./dom";
 import { clickMenuItem, menuTitles } from "./obsidian-stub";
 
 installDom();
 
-import { parseCoordinates } from "../src/utils/geo";
+import { firstPlace, parseCoordinates, searchHost, searchUrl } from "../src/utils/geo";
 import { renderDatabaseView } from "../src/views/renderer";
 import { ViewContext } from "../src/views/context";
 import { tileHost } from "../src/views/map";
@@ -95,7 +95,8 @@ const rows = [
 function mount(
 	view: Partial<ViewConfig> = {},
 	data = rows,
-	prefs: Partial<typeof DEFAULT_SETTINGS> | null = {}
+	prefs: Partial<typeof DEFAULT_SETTINGS> | null = {},
+	find?: (url: string) => Promise<unknown>
 ) {
 	const container = host();
 	const opened: string[] = [];
@@ -104,6 +105,7 @@ function mount(
 	const map = prefs && {
 		prefs: { ...DEFAULT_SETTINGS, ...prefs },
 		save: () => void state.saves++,
+		find,
 	};
 	const config = {
 		id: "v",
@@ -339,4 +341,151 @@ test("view: map parses, and the settings dialog writes it back", () => {
 	const block = (modal as unknown as { buildBody(): string }).buildBody();
 	const again = parseViewBlock(block.replace(/```(notion-db)?\n?/g, "")).config;
 	assert.deepEqual(again, parsed);
+});
+
+// --- searching for a place ---------------------------------------------------
+
+const search = "https://geo.example.com/search?q={q}&format=json";
+
+test("a search address must be https and name one server whatever is typed", () => {
+	assert.equal(searchHost(DEFAULT_SETTINGS.mapSearchUrl), "nominatim.openstreetmap.org");
+	assert.equal(searchHost(search), "geo.example.com");
+	for (const bad of [
+		"https://geo.example.com/search",
+		"http://geo.example.com/search?q={q}",
+		"https://{q}.example.com/",
+		"https://geo.example.com@{q}/",
+		"https://geo.example.com:{q}/",
+		"javascript:alert({q})",
+		"",
+	]) {
+		assert.equal(searchHost(bad), null, `accepted: ${bad}`);
+	}
+});
+
+test("what is typed is encoded into the address and goes nowhere else", () => {
+	assert.equal(
+		searchUrl(search, "Paris & co/../?x=1#"),
+		"https://geo.example.com/search?q=Paris%20%26%20co%2F..%2F%3Fx%3D1%23&format=json"
+	);
+	assert.equal(searchHost(search), new URL(searchUrl(search, "evil.com/@x")).host);
+});
+
+test("the first answer is read from a list or from GeoJSON, and only if it is a place", () => {
+	assert.deepEqual(firstPlace([{ lat: "48.85", lon: "2.35" }, { lat: "1", lon: "1" }]), { lat: 48.85, lng: 2.35 });
+	assert.deepEqual(firstPlace({ features: [{ geometry: { coordinates: [2.35, 48.85] } }] }), { lat: 48.85, lng: 2.35 });
+	const bad = [[], {}, null, "Paris", 5, [{ lat: "95", lon: "2" }], [{ lat: "x", lon: "y" }], { features: [{}] },
+		{ features: [{ geometry: { coordinates: [2.35] } }] }, [null]];
+	for (const value of bad) assert.equal(firstPlace(value), null, `read as a place: ${JSON.stringify(value)}`);
+});
+
+test("nothing is searched before the user agrees to that server", async () => {
+	const asked: string[] = [];
+	const { container, map, state } = mount({}, rows, {}, async (url) => (asked.push(url), [{ lat: "48.85", lon: "2.35" }]));
+	type(container.querySelector(".nfo-map-search"), "Paris");
+	click(button(container, "Find place"));
+	await settle(5);
+	assert.deepEqual(asked, []);
+	const banner = container.querySelector(".nfo-map-search-consent")?.textContent ?? "";
+	assert.match(banner, /nominatim\.openstreetmap\.org/);
+	assert.match(banner, /what you type/);
+	assert.equal(map!.prefs.mapSearchConsent, "");
+
+	click(all(container, ".nfo-map-search-consent button").find((b) => b.textContent === "Not now"));
+	await settle(5);
+	assert.deepEqual(asked, []);
+	assert.equal(container.querySelector(".nfo-map-search-consent"), null);
+
+	click(button(container, "Find place"));
+	click(all(container, ".nfo-map-search-consent button").find((b) => b.textContent === "Search"));
+	await settle(5);
+	assert.equal(asked.length, 1);
+	assert.match(asked[0], /^https:\/\/nominatim\.openstreetmap\.org\/search\?.*q=Paris/);
+	assert.equal(map!.prefs.mapSearchConsent, "nominatim.openstreetmap.org");
+	assert.equal(state.saves, 1);
+	assert.ok(Math.abs(surfaceState(container).camera!.lat - 48.85) < 1e-6);
+});
+
+test("an agreed search moves the map to the answer, and says so when there is none", async () => {
+	let answer: unknown = [{ lat: "48.85", lon: "2.35" }];
+	const asked: string[] = [];
+	const { container } = mount({}, rows, { mapSearchConsent: "nominatim.openstreetmap.org" },
+		async (url) => (asked.push(url), answer));
+	const input = container.querySelector<HTMLInputElement>(".nfo-map-search")!;
+	type(input, "  Paris ");
+	fire(input, "keydown", { key: "Enter" });
+	await settle(5);
+	assert.equal(asked.length, 1);
+	assert.match(asked[0], /q=Paris(&|$)/);
+	const at = surfaceState(container).camera!;
+	assert.ok(Math.abs(at.lat - 48.85) < 1e-6 && Math.abs(at.lng - 2.35) < 1e-6 && at.zoom >= 10);
+	assert.equal(container.querySelector(".nfo-map-search-consent"), null);
+
+	answer = [];
+	type(input, "Zzzz");
+	click(button(container, "Find place"));
+	await settle(5);
+	assert.match(container.querySelector(".nfo-map-search-note")?.textContent ?? "", /No place found for “Zzzz”/);
+	assert.ok(Math.abs(surfaceState(container).camera!.lat - 48.85) < 1e-6, "a miss moved the map");
+
+	type(input, "   ");
+	click(button(container, "Find place"));
+	await settle(5);
+	assert.equal(asked.length, 2, "an empty search was sent");
+});
+
+test("a failed search is reported, and withdrawing consent stops the next one", async () => {
+	const { container, map } = mount({}, rows, { mapSearchConsent: "nominatim.openstreetmap.org" },
+		async () => { throw new Error("offline"); });
+	const input = container.querySelector<HTMLInputElement>(".nfo-map-search")!;
+	type(input, "Paris");
+	click(button(container, "Find place"));
+	await settle(5);
+	assert.match(container.querySelector(".nfo-map-search-note")?.textContent ?? "", /could not be reached/);
+
+	let calls = 0;
+	map!.find = async () => (calls++, []);
+	map!.prefs.mapSearchConsent = "";
+	click(button(container, "Find place"));
+	await settle(5);
+	assert.equal(calls, 0);
+	assert.ok(container.querySelector(".nfo-map-search-consent"));
+});
+
+test("a search address that changed server asks again, and a bad one is not used", async () => {
+	let calls = 0;
+	const find = async () => (calls++, []);
+	const moved = mount({}, rows, { mapSearchConsent: "nominatim.openstreetmap.org", mapSearchUrl: search }, find);
+	type(moved.container.querySelector(".nfo-map-search"), "Paris");
+	click(button(moved.container, "Find place"));
+	await settle(5);
+	assert.equal(calls, 0);
+	assert.match(moved.container.querySelector(".nfo-map-search-consent")?.textContent ?? "", /geo\.example\.com/);
+
+	const bad = mount({}, rows, { mapSearchConsent: "geo.example.com", mapSearchUrl: "http://geo.example.com/?q={q}" }, find);
+	type(bad.container.querySelector(".nfo-map-search"), "Paris");
+	click(button(bad.container, "Find place"));
+	await settle(5);
+	assert.equal(calls, 0);
+	assert.match(bad.container.querySelector(".nfo-map-search-note")?.textContent ?? "", /not a usable https address/);
+});
+
+test("an older answer does not move the map after a newer search", async () => {
+	const waiting: Array<(value: unknown) => void> = [];
+	const { container } = mount({}, rows, { mapSearchConsent: "nominatim.openstreetmap.org" },
+		() => new Promise((resolve) => waiting.push(resolve)));
+	const input = container.querySelector<HTMLInputElement>(".nfo-map-search")!;
+	type(input, "Paris");
+	click(button(container, "Find place"));
+	type(input, "Rome");
+	click(button(container, "Find place"));
+	waiting[1]([{ lat: "41.9", lon: "12.5" }]);
+	await settle(5);
+	waiting[0]([{ lat: "48.85", lon: "2.35" }]);
+	await settle(5);
+	assert.ok(Math.abs(surfaceState(container).camera!.lat - 41.9) < 1e-6);
+});
+
+test("a map with no way to search shows no search box", () => {
+	assert.equal(mount().container.querySelector(".nfo-map-search"), null);
 });

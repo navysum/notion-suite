@@ -604,3 +604,8 @@ export const MarkdownRenderer = {
 		return Promise.resolve();
 	},
 };
+
+/** Tests never reach the network; a map is handed its own `find`. */
+export function requestUrl(): never {
+	throw new Error("requestUrl was called in a test");
+}

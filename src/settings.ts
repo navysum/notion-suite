@@ -10,6 +10,7 @@ import { DatabaseSchema } from "./types";
 import { ImportFolderModal } from "./ui/modals";
 import { runDetached } from "./utils/async";
 import { openBugReport } from "./ui/report";
+import { searchHost } from "./utils/geo";
 import { tileHost } from "./views/map";
 
 export interface NotionSettings {
@@ -41,6 +42,10 @@ export interface NotionSettings {
 	mapConsent: string;
 	/** The user said no on a map, so it stops asking. */
 	mapDeclined: boolean;
+	/** Where a place search is sent: an https address with {q} for what was typed. */
+	mapSearchUrl: string;
+	/** The server the user agreed a place search may contact. Empty means none. */
+	mapSearchConsent: string;
 	databases: DatabaseSchema[];
 }
 
@@ -66,6 +71,8 @@ export const DEFAULT_SETTINGS: NotionSettings = {
 	mapAttribution: "© OpenStreetMap contributors",
 	mapConsent: "",
 	mapDeclined: false,
+	mapSearchUrl: "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q={q}",
+	mapSearchConsent: "",
 	databases: [],
 };
 
@@ -222,6 +229,42 @@ export class NotionSettingTab extends PluginSettingTab {
 								tileHost(value)
 									? undefined
 									: "Enter an https address with {z}, {x} and {y} after the server's name.",
+						},
+					},
+					{
+						name: "Place search",
+						desc: this.plugin.settings.mapSearchConsent
+							? `On: a map sends what you type in its search box to ${this.plugin.settings.mapSearchConsent}, which learns your IP address and what you looked for. Turn off to stop.`
+							: "Off: nothing is sent. A map asks before its first search.",
+						aliases: ["geocoding", "address", "network", "privacy", "nominatim"],
+						render: (setting: Setting) => {
+							setting.addToggle((toggle) =>
+								toggle
+									.setValue(this.plugin.settings.mapSearchConsent !== "")
+									// Agreeing happens on a map, beside what it means.
+									.setDisabled(this.plugin.settings.mapSearchConsent === "")
+									.onChange((on) => {
+										if (on) return;
+										this.plugin.settings.mapSearchConsent = "";
+										runDetached("save that", async () => {
+											await this.plugin.saveSettings();
+											this.update();
+										});
+									})
+							);
+						},
+					},
+					{
+						name: "Place search address",
+						desc: "An https address containing {q}, where what you type goes. A map asks again before contacting a new server.",
+						aliases: ["geocoding", "server", "url"],
+						control: {
+							type: "text",
+							key: "mapSearchUrl",
+							placeholder: DEFAULT_SETTINGS.mapSearchUrl,
+							defaultValue: DEFAULT_SETTINGS.mapSearchUrl,
+							validate: (value) =>
+								searchHost(value) ? undefined : "Enter an https address with {q} after the server's name.",
 						},
 					},
 					{

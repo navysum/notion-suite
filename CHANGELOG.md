@@ -7,6 +7,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Find a place on a map.** A search box above the map moves it to an address, a town
+  or a landmark. Nothing is sent until you agree, on the map, to the search server named
+  in the sentence (Nominatim at OpenStreetMap by default, changeable under *Settings →
+  Maps → Place search address*). What you type, and your IP address, go to that server;
+  your rows and their places never do. It is a separate yes from the map pictures, is
+  asked again for a new server, and can be turned off under *Place search*.
+
 - **Type straight into a synced block.** Double-click the text of a copy and the editor
   opens with the cursor at the end, with no Edit button to find first. Ctrl/Cmd+Enter
   saves it, and Escape closes it if nothing was typed. Saving still stops and shows you

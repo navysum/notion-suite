@@ -3,7 +3,7 @@ import { ColorRule, DatabaseRow, PropertyDef, ViewConfig } from "../types";
 import { openRow, rowContextMenu, runWrite, ViewContext } from "./context";
 import { findProperty } from "../db/query";
 import { asText } from "../utils/text";
-import { Camera, fitCamera, MAX_ZOOM, MIN_ZOOM, parseCoordinates, Point, project, TILE_SIZE, unproject } from "../utils/geo";
+import { Camera, firstPlace, fitCamera, MAX_ZOOM, MIN_ZOOM, parseCoordinates, Point, project, searchHost, searchUrl, TILE_SIZE, unproject } from "../utils/geo";
 import type { NotionSettings } from "../settings";
 import { choiceButton, renderScope, saveViewSetting } from "./viewSetting";
 import { conditionText } from "./config";
@@ -12,8 +12,13 @@ import { SurfaceState } from "./viewState";
 
 export interface MapAccess {
 	/** The live settings, so withdrawing consent stops requests at once. */
-	prefs: Pick<NotionSettings, "mapTileUrl" | "mapAttribution" | "mapConsent" | "mapDeclined">;
+	prefs: Pick<
+		NotionSettings,
+		"mapTileUrl" | "mapAttribution" | "mapConsent" | "mapDeclined" | "mapSearchUrl" | "mapSearchConsent"
+	>;
 	save: () => void;
+	/** Fetch a place search's answer as JSON. Only called once the user agreed to that server. */
+	find?: (url: string) => Promise<unknown>;
 }
 
 /** Property types that can hold a place. */
@@ -91,6 +96,7 @@ export function renderMap(
 	});
 
 	const consent = container.createDiv();
+	const finder = ctx.map?.find ? container.createDiv({ cls: "nfo-map-finder" }) : null;
 	const map = container.createDiv({
 		cls: "nfo-map",
 		attr: {
@@ -263,6 +269,66 @@ export function renderMap(
 		yes.addEventListener("click", () => answer(true));
 		const no = box.createEl("button", { text: "Not now" });
 		no.addEventListener("click", () => answer(false));
+	}
+
+	// --- finding a place ---
+	if (finder) {
+		const input = finder.createEl("input", {
+			cls: "nfo-map-search",
+			attr: { type: "search", placeholder: "Find a place", "aria-label": "Find a place" },
+		});
+		const go = finder.createEl("button", { text: "Find", attr: { "aria-label": "Find place", title: "Find place" } });
+		const note = finder.createDiv();
+		const say = (text: string) => {
+			note.empty();
+			note.createDiv({ cls: "nfo-map-note nfo-map-search-note", text });
+		};
+		// Answers can arrive out of order; only the newest search may move the map.
+		let latest = 0;
+		const lookUp = async (query: string) => {
+			const turn = ++latest;
+			const access = ctx.map;
+			try {
+				const answer = await access!.find!(searchUrl(access!.prefs.mapSearchUrl, query));
+				if (turn !== latest) return;
+				const place = firstPlace(answer);
+				if (!place) return say(`No place found for “${query}”.`);
+				note.empty();
+				state.camera = { ...place, zoom: Math.min(14, MAX_ZOOM) };
+				draw();
+			} catch {
+				if (turn === latest) say("The search could not be reached.");
+			}
+		};
+		const submit = () => {
+			const access = ctx.map;
+			const query = input.value.trim();
+			if (!access?.find || !query) return;
+			note.empty();
+			const host = searchHost(access.prefs.mapSearchUrl);
+			if (!host) return say("The place search address in settings is not a usable https address, so search is off.");
+			if (access.prefs.mapSearchConsent === host) {
+				void lookUp(query);
+				return;
+			}
+			const box = note.createDiv({ cls: "nfo-map-search-consent" });
+			box.createSpan({
+				text: `Searching sends what you type to ${host}, which will learn your IP address and what you looked for.`,
+			});
+			box.createEl("button", { cls: "mod-cta", text: "Search" }).addEventListener("click", () => {
+				access.prefs.mapSearchConsent = host;
+				access.save();
+				note.empty();
+				void lookUp(query);
+			});
+			box.createEl("button", { text: "Not now" }).addEventListener("click", () => note.empty());
+		};
+		go.addEventListener("click", submit);
+		input.addEventListener("keydown", (evt) => {
+			if (evt.key !== "Enter") return;
+			evt.preventDefault();
+			submit();
+		});
 	}
 
 	// --- moving about ---
