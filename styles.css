@@ -2117,3 +2117,21 @@ body.nfo-typography hr {
 }
 .nfo-upcoming-when { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .nfo-props-bell { margin-left: auto; }
+
+/* Synced blocks */
+.nfo-synced {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 6px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.nfo-synced-label { font-weight: 600; }
+.nfo-synced-editor { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.nfo-synced textarea { width: 100%; resize: vertical; font-family: var(--font-monospace); }
+.nfo-synced-theirs { width: 100%; }
+.nfo-synced-theirs pre { white-space: pre-wrap; }
+.nfo-synced-editing > :not(.nfo-synced),
+.nfo-synced-loop > :not(.nfo-synced) { display: none; }

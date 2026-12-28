@@ -188,7 +188,8 @@ The `/` only triggers at the start of a line or after a space, so URLs (`https:/
 dates (`2026/03/14`) and phrases like `and/or` are left alone.
 
 **Basic blocks** — Text, Heading 1/2/3, Bulleted list, Numbered list, To-do list,
-Toggle list, **Toggle heading 1/2/3**, Quote, Divider, Code, Table, Columns
+Toggle list, **Toggle heading 1/2/3**, Quote, Divider, Code, Table, Columns,
+Synced block, Synced copy
 
 **Page structure** — Table of contents, Breadcrumb, Page icon and cover
 
@@ -843,6 +844,33 @@ containing `===`:
 Each column is rendered as normal markdown, so links, embeds and even database views
 work inside one. Columns collapse to a single stack on narrow screens.
 
+### Synced blocks
+
+The same text in several notes, editable from any of them. Select some text (or
+just stand in a paragraph) and run **Turn selection into a synced block**, or type
+`/synced`. The text moves into its own note in `Synced blocks/`, and an ordinary
+embed takes its place:
+
+```markdown
+![[Synced blocks/Opening hours]]
+```
+
+So the text is stored once and still reads correctly without the plugin. Put it
+elsewhere with **Insert a synced copy** (`/synced copy`), or copy that line.
+
+Each copy carries a bar saying it is synced and where the original is, with:
+
+- **Edit** — change the original from here. If it changed somewhere else while you
+  were typing, nothing is written over it: you keep your text, see the new one,
+  and decide.
+- **Unsync** — replace this copy with ordinary text. The original and other copies
+  stay. With several copies in one note, click the line of one and run **Unsync
+  the synced block on this line**.
+
+The note is marked `notion-synced: true`, so you may rename or move it (let
+Obsidian update links when it asks). If it is deleted, its copies say so and are
+left as they are. Unsyncing every copy does not delete it.
+
 ---
 
 ## 14. Coming from Notion
@@ -869,7 +897,8 @@ title, sub-items, page content, and nested pages.
   equivalent.
 - **Dependencies** between rows aren't modelled. Sub-items and repeats are.
 - **The block-level drag handle** isn't reproduced; Obsidian's editor is text-first.
-- **Synced blocks** have no equivalent. Embedding a note (`/embed`) is the nearest thing.
+- **Synced blocks** live in a note of their own, and are edited through an **Edit**
+  button rather than by typing straight into a copy.
 
 Everything else in this README works today.
 
@@ -946,6 +975,9 @@ Bind any of these to a key in Settings → Hotkeys.
 | Refresh all database views | When something looks stale |
 | Show upcoming reminders | Overdue, and due in the next seven days |
 | Set a reminder for this row | Time of day and reminder for the open row |
+| Turn selection into a synced block | Text that can be shown and edited in several notes |
+| Insert a synced copy | Another copy of one |
+| Unsync the synced block on this line | That copy becomes ordinary text |
 
 ### For other plugins and scripts
 
