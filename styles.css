@@ -795,6 +795,58 @@ body {
 	line-height: 1.4;
 }
 
+/* --- First-run setup ------------------------------------------------------ */
+
+.nfo-setup h2:focus { outline: none; }
+
+.nfo-setup-step {
+	display: block;
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-normal);
+	color: var(--text-muted);
+}
+
+.nfo-setup-choice {
+	border: 1px solid var(--nfo-border-strong);
+	border-radius: var(--nfo-radius-lg);
+	padding: 14px 16px;
+	margin-bottom: 10px;
+}
+
+.nfo-setup-choice .setting-item { border: none; padding: 0; }
+
+.nfo-setup-list {
+	margin: 6px 0 14px;
+	padding-inline-start: 1.3em;
+	line-height: 1.5;
+}
+
+.nfo-setup-choice .nfo-setup-list {
+	margin-bottom: 0;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.nfo-setup-choice ~ .nfo-modal-hint { margin-top: 12px; }
+
+/* The window scrolls; a second scrolling box inside it is hard to use on a phone. */
+.nfo-setup-grid { max-height: none; }
+
+.nfo-setup-grid .nfo-template-card { position: relative; }
+
+.nfo-setup-grid input[type="checkbox"] {
+	position: absolute;
+	top: 10px;
+	inset-inline-end: 10px;
+	margin: 0;
+}
+
+.nfo-setup-grid .nfo-template-card:focus-within { box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
+
+.nfo-setup-grid .nfo-template-card.is-taken { cursor: default; opacity: 0.6; }
+
+.nfo-setup-parts { padding: 0 0 12px; padding-inline-start: 18px; }
+
 /* --- Errors -------------------------------------------------------------- */
 
 .nfo-callout-error {

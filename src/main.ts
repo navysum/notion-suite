@@ -37,7 +37,7 @@ import { registerPropertyPanel } from "./ui/propertyPanel";
 import { registerBasesBoard } from "./bases/boardView";
 import { PageStyleModal } from "./ui/pageStyleModal";
 import { createStarterWorkspace } from "./ui/starter";
-import { confirm } from "./ui/confirmModal";
+import { SetupModal } from "./ui/setupModal";
 import { runDetached } from "./utils/async";
 import { createApi, NotionSuiteApi } from "./api";
 
@@ -123,7 +123,7 @@ export default class NotionForObsidian extends Plugin {
 	}
 
 	/**
-	 * Offer the starter page, once, to a vault that has no databases.
+	 * Offer the setup, once, to a vault that has no databases.
 	 *
 	 * A new install used to show an empty sidebar and nothing else, so
 	 * everything the plugin does sat behind a slash command nobody had a
@@ -132,30 +132,14 @@ export default class NotionForObsidian extends Plugin {
 	 */
 	private async offerStarter(): Promise<void> {
 		if (this.settings.starterOffered) return;
-		if (this.store.all().length > 0) {
-			// An existing user updating into this version is not a new user.
-			this.settings.starterOffered = true;
-			await this.saveSettings();
-			return;
-		}
-
 		this.settings.starterOffered = true;
 		await this.saveSettings();
+		// An existing user updating into this version is not a new user.
+		if (this.store.all().length === 0) this.openSetup();
+	}
 
-		const yes = await confirm(this.app, {
-			title: "Set up an example to look at?",
-			body:
-				"Notion Suite can make you a Tasks database with a few rows, and a page " +
-				"showing them as a board, a table, some counts and a chart.",
-			detail:
-				"Everything on it is an ordinary block you can change, copy or delete. " +
-				"You can also do this later from the command palette.",
-			confirmText: "Set it up",
-			cancelText: "Not now",
-		});
-		if (!yes) return;
-
-		await createStarterWorkspace(this);
+	openSetup(onDone?: () => void): void {
+		new SetupModal(this, onDone).open();
 	}
 
 	onunload(): void {
@@ -317,6 +301,13 @@ export default class NotionForObsidian extends Plugin {
 					});
 				});
 			},
+		});
+
+		// Obsidian puts "Notion Suite: " in front of this.
+		this.addCommand({
+			id: "setup",
+			name: "Set up…",
+			callback: () => this.openSetup(),
 		});
 
 		this.addCommand({

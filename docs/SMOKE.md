@@ -147,3 +147,24 @@ a database you can afford to be wrong about before trusting it on a real one.
     **Wrong:** **Overdue**. (This was broken for everyone west of Greenwich
     before 1.7.0. In the UK it looked fine either way, so it is only visible
     from a timezone behind UTC.)
+
+### 9. The setup window
+
+Use a new, empty vault for this one.
+
+32. Turn the plugin on.
+    **Right:** the setup window opens. Close it and restart Obsidian: it does not
+    come back, no note or folder was made, and the settings are the same.
+33. Run **Set up…** and go through the full setup using only the keyboard. Tick two
+    databases, flip a switch or two, go Back and Next again.
+    **Right:** you can always see where the focus is, your choices are still there,
+    and the review lists exactly what you chose.
+34. Press **Set it up**.
+    **Right:** the start page opens, every block on it draws, and a notice says what
+    was made.
+35. Run it again.
+    **Right:** those databases say "Already there" and cannot be ticked, and the
+    start page is opened, not replaced.
+36. Look at each step on a phone, and in a light and a dark theme. With a screen
+    reader on, move through the look step.
+    **Right:** nothing is cut off, and each switch says its name and whether it is on.

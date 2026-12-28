@@ -18,7 +18,7 @@ export interface NotionSettings {
 	notionTypography: boolean;
 	sidePeek: boolean;
 	openSidebarOnStart: boolean;
-	/** Set once the starter page has been offered, so it is offered only once. */
+	/** Set once the setup has been offered, so it is offered only once. */
 	starterOffered: boolean;
 	showBanners: boolean;
 	/** Show a row's properties at the top of its own note. */
@@ -200,6 +200,12 @@ export class NotionSettingTab extends PluginSettingTab {
 						desc: "Show the database's name and row count above a view placed in a note.",
 						aliases: ["header", "title", "hide", "appearance", "count"],
 						control: { type: "toggle", key: "showViewNames", defaultValue: true },
+					},
+					{
+						name: "Set up Notion Suite…",
+						desc: "Choose databases to make, how things look, and a start page.",
+						aliases: ["setup", "wizard", "install", "start", "example", "template"],
+						action: () => this.plugin.openSetup(() => this.update()),
 					},
 					{
 						name: "Report a problem",
