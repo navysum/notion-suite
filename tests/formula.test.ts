@@ -837,3 +837,14 @@ test("a list is weighed by its text, and an answer past the cap is no answer", (
 	assert.equal(f('split(repeat("a", 100000), "")'), null, "a list that joins to far more than the cap is empty");
 	assert.equal(f('repeat("a", 100000)'), "a".repeat(100000), "exactly the cap is fine");
 });
+
+test("Name is the note's title when the database has no property of that name", () => {
+	const bare: PropertyDef[] = [{ id: "n", name: "Notes", type: "text" }];
+	const named = row({});
+	named.name = "Ship it";
+	assert.equal(evaluateFormula('length(prop("Name"))', named, bare), 7);
+	assert.equal(evaluateFormula("{Name} + \"!\"", named, bare), "Ship it!");
+	assert.equal(evaluateFormula('prop("name")', named, bare), "Ship it", "case does not matter");
+	const own: PropertyDef[] = [{ id: "title", name: "Name", type: "text" }];
+	assert.equal(evaluateFormula('prop("Name")', row({ title: "Own" }), own), "Own", "a property of that name wins");
+});

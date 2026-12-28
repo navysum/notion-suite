@@ -950,7 +950,8 @@ function lookupProperty(name: string, context: Context): Value {
 		properties.find((p) => p.id === wanted) ??
 		properties.find((p) => p.name.toLowerCase() === lowered) ??
 		properties.find((p) => p.id.toLowerCase() === lowered);
-	if (!prop) return null;
+	// As in a filter, Name is the note's title when no property is called that.
+	if (!prop) return lowered === "name" ? context.row.name : null;
 	const value = context.row.values[prop.id];
 	return normalizeStoredValue(prop.type === "relation" ? linkTitles(value) : value);
 }

@@ -653,6 +653,8 @@ Reference other properties in `{braces}` and use `+ - * / ( )`:
 {Hours} * 85
 ```
 
+`{Name}` is the note's title, unless the database has a property of that name.
+
 There's a good deal more than arithmetic:
 
 | Group | Functions |

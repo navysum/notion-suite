@@ -78,6 +78,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Formulas.** A list now weighs its text as well as its items toward the limit, and an
   answer longer than 100,000 characters is an empty cell like any other past the cap.
 
+- **`prop("Name")` and `{Name}` in a formula** read the note's title when the database
+  has no property of that name, as a filter's `Name` already did. They gave an empty cell.
+
 - **A formula could not start with a closing bracket in text.** `length(")")` and
   `concat(")", "x")` gave an empty cell.
 
