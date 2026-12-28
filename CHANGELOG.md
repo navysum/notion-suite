@@ -3,6 +3,24 @@
 All notable changes to this plugin are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 1.10.1
+
+### Fixed
+
+- **A chart or view that was never closed could delete the list items after it.** In
+  a list, a block with no closing fence of its own could pick up a later item's
+  closing fence, so saving its settings replaced everything between with the new
+  settings. A block in a list now ends at the first line indented less than its fence,
+  and if it has no closing fence there, the note is left alone and you are told.
+  This was also true of 1.9.0 and 1.10.0.
+- **CSV import read `1,250` as 1.25 when another cell in the column was `2,00`.**
+  Such a column now shows its decimal mark in the import window, with the first cell
+  it changes and what that cell will become, and you can switch between a decimal
+  point and a decimal comma before importing.
+- Sorting by a property whose name starts with a dash, such as `-Cost`, worked until
+  the view's settings were saved, after which it sorted by a property called
+  `Cost asc`, newest first.
+
 ## 1.10.0
 
 ### Added
