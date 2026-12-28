@@ -14,6 +14,8 @@ export class CsvImportModal extends Modal {
 	private name = "";
 	private folder = "";
 	private running = false;
+	/** Decimal marks the reader chose, by column, which a new plan must not undo. */
+	private marks = new Map<number, boolean>();
 	private stopped = false;
 	private bodyEl!: HTMLElement;
 	private errorEl!: HTMLElement;
@@ -70,6 +72,7 @@ export class CsvImportModal extends Modal {
 			const table = readTable(decodeText(await file.arrayBuffer()));
 			if (table.records.length === 0) throw new Error("The file has a header and no rows.");
 			this.table = table;
+			this.marks.clear();
 			// Notion adds a long id to the names of the files it exports.
 			this.name = file.name.replace(/\.(csv|tsv|txt)$/i, "").replace(/\s+[0-9a-f]{32}(_all)?$/i, "");
 			this.folder = this.name;
@@ -85,7 +88,9 @@ export class CsvImportModal extends Modal {
 	}
 
 	private replan(titleColumn?: number): void {
-		if (this.table) this.plan = planImport(this.store, this.table, this.schema(), titleColumn);
+		if (!this.table) return;
+		this.plan = planImport(this.store, this.table, this.schema(), titleColumn);
+		for (const column of this.plan.columns) column.decimalComma = this.marks.get(column.column) ?? column.decimalComma;
 	}
 
 	private draw(): void {
@@ -219,7 +224,7 @@ export class CsvImportModal extends Modal {
 			column.decimalComma ? "," : ".",
 			(mark) => {
 				// Rows already read cannot be read again, so a change now would mix two readings.
-				if (!this.running) column.decimalComma = mark === ",";
+				if (!this.running) this.marks.set(column.column, (column.decimalComma = mark === ","));
 				this.draw();
 			}
 		);

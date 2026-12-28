@@ -469,6 +469,20 @@ test("the dialog shows a number column's decimal mark and lets it be changed", a
 	assert.equal(vault.frontmatter("Tasks/b.md")?.weight, 2);
 });
 
+test("a chosen decimal mark survives a change of title column or destination", async () => {
+	const vault = fakeVault([]);
+	openModals.length = 0;
+	new CsvImportModal(vault.app as never, vault.store).open();
+	const body = await choose("Name;Weight;Note\na;1,250;x\nb;2,00;y");
+	const mark = () => body.querySelector(".nfo-csv-decimal") as HTMLSelectElement;
+	mark().value = ".";
+	mark().dispatchEvent(new Event("change", { bubbles: true }));
+	const title = body.querySelector(".nfo-csv-title-column") as HTMLSelectElement;
+	title.value = "2";
+	title.dispatchEvent(new Event("change", { bubbles: true }));
+	assert.equal(mark().value, ".", "the choice was reset by another change");
+});
+
 test("the decimal mark cannot be changed while the import is running", async () => {
 	const vault = fakeVault([]);
 	openModals.length = 0;
