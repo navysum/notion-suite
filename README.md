@@ -641,17 +641,38 @@ There's a good deal more than arithmetic:
 
 | Group | Functions |
 | --- | --- |
-| Logic | `if(test, then, else)`, `switch(value, case, result, …, fallback)`, `empty(x)`, `notEmpty(x)` |
-| Numbers | `round`, `floor`, `ceil`, `abs`, `min`, `max`, `toNumber` |
-| Text | `length`, `lower`, `upper`, `slice`, `contains`, `replaceAll`, `format` |
-| Dates | `today()`, `now()`, `dateAdd`, `dateSubtract`, `dateBetween`, `formatDate` |
-| Bindings | `let name = …`, `const`, so a long formula can name its parts |
+| Logic | `if(test, then, else)`, `ifs(test, result, test, result, …, fallback)`, `switch(value, case, result, …, fallback)`, `empty(x)`, `notEmpty(x)` |
+| Numbers | `round(x)`, `round(x, places)`, `floor`, `ceil`, `abs`, `sign`, `min`, `max`, `sum`, `mean` (or `average`), `median`, `pow`, `sqrt`, `cbrt`, `mod`, `exp`, `ln`, `log10`, `log2`, `pi()`, `e()`, `toNumber` |
+| Text | `length`, `lower`, `upper`, `trim`, `slice`, `contains`, `concat`, `replace`, `replaceAll`, `repeat`, `format` |
+| Lists | `join(list, separator)`, `split(text, separator)`, `first`, `last`, `at(list, position)`, `reverse`, `sort`, `unique` |
+| Dates | `today()`, `now()`, `dateAdd`, `dateSubtract`, `dateBetween`, `formatDate`, `year`, `month`, `date`, `day`, `hour`, `minute`, `timestamp`, `fromTimestamp` |
+| Bindings | `let name = …;`, `const name = …;`, so a long formula can name its parts |
 
 ```
 if({Done}, "✓", if(dateBetween({Due}, today(), "days") < 0, "Overdue", "On track"))
 let rate = 85; {Hours} * rate
-formatDate({Due}, "ddd") 
+formatDate({Due}, "ddd")
+switch({Status}, "Todo", "⚪", "Doing", "🟡", "Done", "🟢", "?")
+ifs({Score} >= 90, "A", {Score} >= 70, "B", "C")
+round({Cost} / {Hours}, 2)
+join(sort(unique({Tags})), " · ")
 ```
+
+A few things to know:
+
+- **`let` and `const` come first**, each ending in a semicolon, and each can use the ones
+  before it. A name is case-sensitive and cannot be `true`, `false`, `and`, `or`, `not`,
+  `let` or `const`. Notion's `let(name, value, …)` form is not supported.
+- **`switch` and `ifs` only work out the branch they take**, so a branch that would fail
+  is harmless when it is not chosen. Without a fallback, no match gives an empty cell.
+- **Lists** come from multi-select properties and from `split`. `sum`, `mean`, `median`,
+  `min` and `max` take a list as well as plain numbers, and skip empty values.
+- **`date` is the day of the month and `day` is the day of the week**, Monday as 1 and
+  Sunday as 7, as in Notion. `month` counts January as 1.
+- **`round(x, places)` rounds half up**, so `round(1.005, 2)` is `1.01`; a negative
+  `places` rounds to tens, hundreds and so on.
+- **No text may grow past 100,000 characters.** A formula that builds one longer, by
+  repeating or doubling it, gives an empty cell rather than slowing Obsidian down.
 
 `replaceAll` takes a literal string, **not** a regular expression — `replaceAll(s, ".", "-")`
 replaces full stops, not every character. Notion's version takes a regex; this one

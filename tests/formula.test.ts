@@ -502,3 +502,242 @@ test("realistic formulas end to end", () => {
 	assert.equal(f('if(empty({Due}), "No date", formatDate({Due}, "MMM D"))'), "Mar 5");
 	assert.equal(f('max(0, {Target} - {Current}) + " to go"'), "10 to go");
 });
+
+// --- bindings, switch and ifs ---------------------------------------------
+
+test("let and const name part of a formula", () => {
+	assert.equal(f("let rate = 85; {Current} * rate"), 2550);
+	assert.equal(f("const a = 2; const b = a * 3; a + b"), 8);
+	assert.equal(f("LET a = 2; a"), 2, "the keyword is not case-sensitive");
+	assert.equal(f("let a = 1; let a = a + 1; a"), 2, "a name can be bound again");
+	assert.equal(f("let max = 3; max(1, max)"), 3, "a name followed by ( is still a function");
+	assert.equal(f("let a = {Blank}; empty(a)"), true, "an empty value can be named");
+});
+
+test("a binding only sees what came before it, and a name must be bound", () => {
+	assert.equal(f("let a = b; let b = 1; a"), null);
+	assert.equal(f("let a = 1; A"), null, "names are case-sensitive");
+	assert.equal(f("x + 1"), null);
+	assert.equal(f("let a = 1;"), null, "a formula needs an expression after its bindings");
+	assert.equal(f("let a = 1 a"), null, "a binding ends with a semicolon");
+	assert.equal(f("let a 1; a"), null);
+	assert.equal(f("let = 1; 1"), null);
+	assert.equal(f("let(a, 1, a)"), null, "only the semicolon form exists");
+	assert.equal(f("(let a = 1; a)"), null, "bindings come first, not inside brackets");
+	assert.equal(f("1; 2"), null);
+	assert.equal(f("1 = 1"), null);
+});
+
+test("a binding cannot take the name of a keyword", () => {
+	for (const word of ["true", "false", "and", "or", "not", "let", "const"]) {
+		assert.equal(f(`let ${word} = 1; 5`), null, word);
+	}
+});
+
+test("a bound name is never looked up on the object prototype", () => {
+	assert.equal(f("let constructor = 1; constructor"), 1);
+	assert.equal(f("let __proto__ = 2; __proto__"), 2);
+	assert.equal(f("let toString = 3; toString"), 3);
+	assert.equal(f("constructor"), null);
+	assert.equal(f("hasOwnProperty"), null);
+});
+
+test("naming a text and doubling it cannot be used to run a machine out of memory", () => {
+	let source = 'let a0 = "xxxxxxxx"; ';
+	for (let i = 1; i <= 40; i++) source += `let a${i} = a${i - 1} + a${i - 1}; `;
+	const started = Date.now();
+	assert.equal(f(`${source}length(a40)`), null);
+	assert.ok(Date.now() - started < 2000, "refused quickly");
+	assert.equal(f('let s = repeat("ab", 1000); length(s + s)'), 4000, "a long text that stays within bounds is fine");
+});
+
+test("switch picks the result for the first matching case", () => {
+	assert.equal(f('switch({Current}, 10, "ten", 30, "thirty", "other")'), "thirty");
+	assert.equal(f('switch({Current}, 10, "ten", 20, "twenty", "other")'), "other", "the last argument is the fallback");
+	assert.equal(f('switch({Name}, "Ship it", 1, 2)'), 1, "text compares by value");
+	assert.equal(f('switch({Done?}, true, "yes", "no")'), "yes");
+	assert.equal(f('switch(5, 1, "a")'), null, "no match and no fallback is empty");
+	assert.equal(f('switch(5, 1, "a", 5, "b")'), "b");
+});
+
+test("switch only evaluates the branch it takes", () => {
+	assert.equal(f('switch(1, 1, "ok", 1 / 0)'), "ok", "a fallback that would fail is never reached");
+	assert.equal(f('switch(2, 1, 1 / 0, 2, "ok")'), "ok", "a result that would fail is never reached");
+	assert.equal(f("switch(1)"), null);
+	assert.equal(f("switch(1, 2)"), null);
+});
+
+test("ifs takes the first condition that holds", () => {
+	assert.equal(f('ifs({Current} > 100, "big", {Current} > 10, "mid", "small")'), "mid");
+	assert.equal(f('ifs({Current} > 100, "big", {Current} > 50, "mid", "small")'), "small");
+	assert.equal(f('ifs({Current} > 100, "big")'), null, "no match and no fallback is empty");
+	assert.equal(f('ifs(true, "a", 1 / 0)'), "a", "later branches are not evaluated");
+	assert.equal(f("ifs(true)"), null);
+});
+
+// --- numbers -----------------------------------------------------------------
+
+test("sum, mean and median take numbers or a list of numbers", () => {
+	assert.equal(f("sum(1, 2, 3)"), 6);
+	assert.equal(f('sum(split("1,2,3", ","))'), 6, "a list is spread out");
+	assert.equal(f('sum(1, split("2,3", ","))'), 6);
+	assert.equal(f("sum({Missing}, 4)"), 4, "an empty value adds nothing");
+	assert.equal(f("sum({Blank}, 4)"), 4, "so does empty text");
+	assert.equal(f("sum({Missing})"), 0);
+	assert.equal(f("sum({Tags})"), null, "text that is not a number is an error");
+	assert.equal(f("mean(1, 2, 3, 4)"), 2.5);
+	assert.equal(f("average(2, 4)"), 3, "average is another name for mean");
+	assert.equal(f("mean({Missing})"), null, "no numbers, no mean");
+	assert.equal(f("median(3, 1, 2)"), 2);
+	assert.equal(f("median(1, 2, 3, 4)"), 2.5);
+	assert.equal(f('median(split("9,1,5", ","))'), 5);
+	assert.equal(f("median({Missing})"), null);
+});
+
+test("min and max also take a list", () => {
+	assert.equal(f('max(split("3,9,2", ","))'), 9);
+	assert.equal(f('min(1, split("5,0", ","))'), 0);
+	assert.equal(f("max({Missing}, {Blank})"), null);
+});
+
+test("powers, roots, logarithms and signs", () => {
+	assert.equal(f("pow(2, 10)"), 1024);
+	assert.equal(f("pow(4, 0.5)"), 2);
+	assert.equal(f("pow(-1, 0.5)"), null, "not a real number");
+	assert.equal(f("pow(10, 1000)"), null, "too large");
+	assert.equal(f("sqrt(16)"), 4);
+	assert.equal(f("sqrt(-1)"), null);
+	assert.equal(f("cbrt(27)"), 3);
+	assert.equal(f("cbrt(-8)"), -2);
+	assert.equal(f("sign(-5)"), -1);
+	assert.equal(f("sign(0)"), 0);
+	assert.equal(f("sign(9)"), 1);
+	assert.equal(f("mod(10, 3)"), 1);
+	assert.equal(f("mod(10, 0)"), null);
+	assert.equal(f("ln(1)"), 0);
+	assert.equal(f("ln(0)"), null);
+	assert.equal(f("ln(-1)"), null);
+	assert.equal(f("log10(1000)"), 3);
+	assert.equal(f("log2(8)"), 3);
+	assert.equal(f("exp(0)"), 1);
+	assert.equal(f("exp(1000)"), null);
+	assert.equal(f("pi()"), 3.1416);
+	assert.equal(f("e()"), 2.7183);
+	assert.equal(f("pi(1)"), null);
+});
+
+test("round takes the number of decimal places", () => {
+	assert.equal(f("round(3.14159, 2)"), 3.14);
+	assert.equal(f("round(1.005, 2)"), 1.01, "not 1 through floating-point error");
+	assert.equal(f("round(2.675, 2)"), 2.68);
+	assert.equal(f("round(1234, -2)"), 1200);
+	assert.equal(f("round(2.5)"), 3, "one argument is unchanged");
+	assert.equal(f("round(2.4999, 0)"), 2);
+	assert.equal(f("round(7, 100)"), 7, "more places than a number has changes nothing");
+	assert.equal(f("round(pow(10, 20), 2)"), 1e20, "a number too large to have decimals is left alone");
+	assert.equal(f("round(1, 2, 3)"), null);
+});
+
+// --- text and lists ------------------------------------------------------------
+
+test("trim, concat, replace and repeat", () => {
+	assert.equal(f('trim("  hi  ")'), "hi");
+	assert.equal(f('trim("   ")'), "");
+	assert.equal(f('concat("a", 1, true)'), "a1true");
+	assert.equal(f("concat({Tags}, {Missing}, {Name})"), "urgent, designShip it");
+	assert.equal(f('replace("a.b.c", ".", "-")'), "a-b.c", "only the first match, and literal");
+	assert.equal(f('replace("abc", "", "x")'), "abc");
+	assert.equal(f('replace("abc", "z", "x")'), "abc");
+	assert.equal(f('repeat("ab", 3)'), "ababab");
+	assert.equal(f('repeat("ab", 0)'), "");
+	assert.equal(f('repeat("ab", -1)'), null);
+	assert.equal(f('repeat("ab", 1000000)'), null, "a text that long is refused");
+	assert.equal(f('repeat("", 1000000)'), "");
+});
+
+test("a text longer than the limit is refused by every function that can grow one", () => {
+	const big = 'let s = repeat("a", 90000); ';
+	assert.equal(f(`${big} length(s)`), 90000);
+	assert.equal(f(`${big} length(s + s)`), null);
+	assert.equal(f(`${big} length(concat(s, s))`), null);
+	assert.equal(f(`${big} length(replaceAll(s, "a", "bbbbbbbbbb"))`), null, "replacing can grow it");
+	assert.equal(f(`${big} length(replace(s, "a", "bb"))`), 90001);
+	assert.equal(f(`${big} length(replace(s, "a", repeat("b", 90000)))`), null, "the result would be 179999");
+	assert.equal(f(`${big} length(replaceAll(s, "a", repeat("b", 90000)))`), null, "up to 90000 * 90000 characters");
+	assert.equal(f(`${big} length(join(split(s, ""), "--"))`), null);
+});
+
+test("join and split turn a list into text and back", () => {
+	assert.equal(f('join({Tags}, " / ")'), "urgent / design");
+	assert.equal(f("join({Tags})"), "urgent, design");
+	assert.equal(f('join("x", ",")'), "x", "a single value is its own list");
+	assert.equal(f("length(split(\"a,b,c\", \",\"))"), 3);
+	assert.equal(f('split("a,b,c", ",")'), "a, b, c", "a list shows as comma-separated text");
+	assert.equal(f('length(split("abc", ""))'), 3, "an empty separator gives one item per character");
+	assert.equal(f('length(split("", ","))'), 1, "an empty text splits into one empty item");
+	assert.equal(f('length(split({Missing}, ","))'), 0, "an empty value splits into nothing");
+});
+
+test("first, last, at, reverse, sort and unique work on a list", () => {
+	assert.equal(f("first({Tags})"), "urgent");
+	assert.equal(f("last({Tags})"), "design");
+	assert.equal(f("first({Missing})"), null);
+	assert.equal(f('first(split("", ","))'), "", "the one empty item");
+	assert.equal(f("at({Tags}, 1)"), "design");
+	assert.equal(f("at({Tags}, 0)"), "urgent");
+	assert.equal(f("at({Tags}, -1)"), "design", "a negative position counts from the end");
+	assert.equal(f("at({Tags}, 5)"), null, "past the end is empty");
+	assert.equal(f("at({Tags}, -5)"), null);
+	assert.equal(f("reverse({Tags})"), "design, urgent");
+	assert.equal(f("sort({Tags})"), "design, urgent");
+	assert.equal(f('sort(split("10,9,100,1", ","))'), "1, 9, 10, 100", "numbers inside text sort by value");
+	assert.equal(f('unique(split("a,b,a,c,b", ","))'), "a, b, c");
+	assert.equal(f('length(unique(split("a,b,a", ",")))'), 2);
+	assert.equal(f("first({Name})"), null, "text is not a list");
+});
+
+// --- dates ---------------------------------------------------------------------------
+
+test("year, month, date, day, hour and minute read a date", () => {
+	assert.equal(f('year("2026-03-05")'), 2026);
+	assert.equal(f('month("2026-03-05")'), 3, "January is 1");
+	assert.equal(f('date("2026-03-05")'), 5, "the day of the month");
+	assert.equal(f('day("2026-03-05")'), 4, "the day of the week: Monday is 1, so Thursday is 4");
+	assert.equal(f('day("2026-03-08")'), 7, "Sunday is 7");
+	assert.equal(f('day("2026-03-09")'), 1);
+	assert.equal(f('hour("2026-03-05T14:30")'), 14);
+	assert.equal(f('minute("2026-03-05T14:30")'), 30);
+	assert.equal(f('hour("2026-03-05")'), 0, "a date with no time is midnight");
+	assert.equal(f("year({Due})"), 2026);
+	assert.equal(f("month({Due}) + 1"), 4);
+	assert.equal(f('year("nonsense")'), null);
+	assert.equal(f("year({Missing})"), null);
+	assert.equal(f("month({Due}, 1)"), null);
+});
+
+test("timestamp and fromTimestamp convert a date to milliseconds and back", () => {
+	assert.equal(f('fromTimestamp(timestamp("2026-03-05T10:20:30"))'), "2026-03-05T10:20:30");
+	assert.equal(f('fromTimestamp(timestamp("2026-03-05"))'), "2026-03-05T00:00:00");
+	assert.equal(f('timestamp("2026-03-06") > timestamp("2026-03-05")'), true);
+	assert.equal(f('timestamp("nonsense")'), null);
+	assert.equal(f('fromTimestamp("nonsense")'), null);
+	assert.equal(f("fromTimestamp(1e20)"), null, "a date out of range is refused");
+});
+
+test("the new functions are not a way to run code", () => {
+	const attacks = [
+		'let f = 1; f("x")',
+		"let a = 1; a.constructor",
+		'join(constructor, ",")',
+		'split("a", ",").length',
+		"at({Tags}, __proto__)",
+		"sort(globalThis)",
+		'let x = "(" ; eval(x)',
+		"constructor(1)",
+		"toString(1)",
+		"hasOwnProperty('a')",
+		"__proto__()",
+		"valueOf()",
+	];
+	for (const attack of attacks) assert.equal(f(attack), null, attack);
+});

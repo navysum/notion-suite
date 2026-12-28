@@ -1,6 +1,7 @@
 import { PropertyDef, DatabaseRow } from "../types";
 import { parseDate, toISODate } from "../utils/dates";
 import { linkTitles } from "./relations";
+import { compareText } from "./value";
 
 /**
  * The formula language.
@@ -23,6 +24,7 @@ import { linkTitles } from "./relations";
  *                 prop("Name")      (Notion's spelling of the same thing)
  *   operators     + - * / %, unary -, == != > >= < <=,
  *                 and/&&, or/||, not/!, and `+` as string concatenation
+ *   bindings      let rate = 85; {Hours} * rate   (also `const`)
  *   functions     see FUNCTIONS below
  */
 
@@ -32,6 +34,12 @@ export const MAX_FORMULA_LENGTH = 2000;
 export const MAX_FORMULA_TOKENS = 600;
 /** Deepest nesting (parentheses, calls, operators) the parser will accept. */
 export const MAX_FORMULA_DEPTH = 32;
+/**
+ * Longest text any step may produce, in characters. Bindings let a formula name
+ * a text and use it twice (`let b = a + a;`), so without this a few hundred
+ * characters of formula could double a text past what memory holds.
+ */
+export const MAX_FORMULA_TEXT = 100000;
 
 /** Values flowing through the evaluator. Lists come from multi-selects/rollups. */
 type Value = number | string | boolean | null | string[];
@@ -55,7 +63,7 @@ interface Token {
 }
 
 /** Multi-character operators, longest first so `>=` never reads as `>` then `=`. */
-const OPERATORS = ["==", "!=", ">=", "<=", "&&", "||", ">", "<", "+", "-", "*", "/", "%", "!", "(", ")", ","];
+const OPERATORS = ["==", "!=", ">=", "<=", "&&", "||", ">", "<", "+", "-", "*", "/", "%", "!", "(", ")", ",", "=", ";"];
 
 const ESCAPES: Record<string, string> = { n: "\n", t: "\t", r: "\r", "\\": "\\", '"': '"', "'": "'" };
 
@@ -145,7 +153,9 @@ type Node =
 	| { type: "prop"; name: string }
 	| { type: "unary"; op: string; operand: Node }
 	| { type: "binary"; op: string; left: Node; right: Node }
-	| { type: "call"; name: string; args: Node[] };
+	| { type: "call"; name: string; args: Node[] }
+	| { type: "var"; name: string }
+	| { type: "let"; bindings: { name: string; value: Node }[]; body: Node };
 
 /** Left-binding power of each infix operator. Everything is left-associative. */
 const BINARY_PRECEDENCE: Record<string, number> = {
@@ -167,6 +177,9 @@ const BINARY_PRECEDENCE: Record<string, number> = {
 };
 
 const UNARY_PRECEDENCE = 7;
+
+/** Words with a meaning of their own, so a binding cannot be named one. */
+const RESERVED_NAMES = new Set(["true", "false", "and", "or", "not", "let", "const"]);
 
 function parse(tokens: Token[]): Node {
 	let pos = 0;
@@ -236,7 +249,7 @@ function parse(tokens: Token[]): Node {
 					if (word === "true") return { type: "literal", value: true };
 					if (word === "false") return { type: "literal", value: false };
 					const next = peek();
-					if (!next || next.kind !== "op" || next.text !== "(") fail(`unknown name ${token.text}`);
+					if (!next || next.kind !== "op" || next.text !== "(") return { type: "var", name: token.text };
 					pos++;
 					const args: Node[] = [];
 					if (peek()?.text !== ")") {
@@ -271,9 +284,31 @@ function parse(tokens: Token[]): Node {
 		}
 	}
 
+	// `let name = value;` and `const name = value;` come first, before the
+	// formula's own expression. Each one sees the ones before it.
+	const bindings: { name: string; value: Node }[] = [];
+	for (;;) {
+		const keyword = peek();
+		if (!keyword || keyword.kind !== "ident") break;
+		const word = keyword.text.toLowerCase();
+		if (word !== "let" && word !== "const") break;
+		pos++;
+		const nameToken = peek();
+		if (!nameToken || nameToken.kind !== "ident") fail("a binding needs a name");
+		if (RESERVED_NAMES.has(nameToken.text.toLowerCase())) fail(`${nameToken.text} cannot be a name`);
+		pos++;
+		const equals = peek();
+		if (!equals || equals.kind !== "op" || equals.text !== "=") fail("a binding needs =");
+		pos++;
+		const value = parseExpression(1);
+		const end = peek();
+		if (!end || end.kind !== "op" || end.text !== ";") fail("a binding ends with ;");
+		pos++;
+		bindings.push({ name: nameToken.text, value });
+	}
 	const root = parseExpression(1);
 	if (pos !== tokens.length) fail("trailing input");
-	return root;
+	return bindings.length > 0 ? { type: "let", bindings, body: root } : root;
 }
 
 // --- value helpers ---------------------------------------------------------
@@ -296,6 +331,18 @@ function toText(value: Value): string {
 	if (typeof value === "boolean") return value ? "true" : "false";
 	if (typeof value === "number") return numberToText(value);
 	return value;
+}
+
+/** Refuse a text longer than MAX_FORMULA_TEXT; every step that can grow one goes through this. */
+function bounded(text: string): string {
+	if (text.length > MAX_FORMULA_TEXT) fail("text too long");
+	return text;
+}
+
+/** A finite number, or a failure: `sqrt(-1)`, `ln(0)` and `pow(10, 1000)` have no answer. */
+function finite(n: number): number {
+	if (!isFinite(n)) fail("no such number");
+	return n;
 }
 
 function numberToText(n: number): string {
@@ -517,7 +564,7 @@ function applyBinary(op: string, left: Value, right: Value): Value {
 	switch (op) {
 		case "+":
 			// `+` doubles as string concatenation, as it does in Notion.
-			if (typeof left === "string" || typeof right === "string") return toText(left) + toText(right);
+			if (typeof left === "string" || typeof right === "string") return bounded(toText(left) + toText(right));
 			return toNumeric(left) + toNumeric(right);
 		case "-":
 			return toNumeric(left) - toNumeric(right);
@@ -632,16 +679,59 @@ const FUNCTIONS: Record<string, FunctionDef> = {
 	replaceall: {
 		min: 3,
 		max: 3,
+		// Literal replacement, NOT a regular expression: `replaceAll(s, ".", "-")`
+		// replaces full stops, not every character. Notion's version takes a
+		// regex; this one deliberately does not, so user text is never a pattern.
+		call: (a) => replaceLiteral(toText(a[0]), toText(a[1]), toText(a[2]), true),
+	},
+	replace: {
+		min: 3,
+		max: 3,
+		call: (a) => replaceLiteral(toText(a[0]), toText(a[1]), toText(a[2]), false),
+	},
+	trim: { min: 1, max: 1, call: (a) => toText(a[0]).trim() },
+	concat: { min: 1, max: Infinity, call: (a) => bounded(a.map(toText).join("")) },
+	repeat: {
+		min: 2,
+		max: 2,
 		call: (a) => {
-			// Literal replacement, NOT a regular expression: `replaceAll(s, ".", "-")`
-			// replaces full stops, not every character. Notion's version takes a
-			// regex; this one deliberately does not, so user text is never a pattern.
 			const text = toText(a[0]);
-			const find = toText(a[1]);
-			if (find === "") return text;
-			return text.split(find).join(toText(a[2]));
+			const times = Math.trunc(numericArg(a[1]));
+			if (times < 0) fail("cannot repeat a negative number of times");
+			if (text.length * times > MAX_FORMULA_TEXT) fail("text too long");
+			return text.repeat(times);
 		},
 	},
+	join: {
+		min: 1,
+		max: 2,
+		call: (a) => bounded(asList(a[0]).join(a.length > 1 ? toText(a[1]) : ", ")),
+	},
+	split: {
+		min: 2,
+		max: 2,
+		call: (a) => {
+			if (a[0] === null) return [];
+			const text = toText(a[0]);
+			const separator = toText(a[1]);
+			return separator === "" ? Array.from(text) : text.split(separator);
+		},
+	},
+	first: { min: 1, max: 1, call: (a) => requireList(a[0])[0] ?? null },
+	last: { min: 1, max: 1, call: (a) => requireList(a[0]).at(-1) ?? null },
+	at: {
+		min: 2,
+		max: 2,
+		call: (a) => {
+			const list = requireList(a[0]);
+			const position = Math.trunc(numericArg(a[1]));
+			return list[position < 0 ? list.length + position : position] ?? null;
+		},
+	},
+	reverse: { min: 1, max: 1, call: (a) => [...requireList(a[0])].reverse() },
+	// The shared collator, which reads 9 before 10.
+	sort: { min: 1, max: 1, call: (a) => [...requireList(a[0])].sort(compareText) },
+	unique: { min: 1, max: 1, call: (a) => [...new Set(requireList(a[0]))] },
 	format: { min: 1, max: 1, call: (a) => toText(a[0]) },
 	tonumber: {
 		min: 1,
@@ -657,7 +747,35 @@ const FUNCTIONS: Record<string, FunctionDef> = {
 	min: { min: 1, max: Infinity, call: (a) => pickExtreme(a, true) },
 	max: { min: 1, max: Infinity, call: (a) => pickExtreme(a, false) },
 	abs: { min: 1, max: 1, call: (a) => Math.abs(numericArg(a[0])) },
-	round: { min: 1, max: 1, call: (a) => Math.round(numericArg(a[0])) },
+	round: {
+		min: 1,
+		max: 2,
+		call: (a) => roundTo(numericArg(a[0]), a.length > 1 ? Math.trunc(numericArg(a[1])) : 0),
+	},
+	sum: { min: 1, max: Infinity, call: (a) => collectNumbers(a).reduce((total, n) => total + n, 0) },
+	mean: { min: 1, max: Infinity, call: (a) => mean(collectNumbers(a)) },
+	average: { min: 1, max: Infinity, call: (a) => mean(collectNumbers(a)) },
+	median: {
+		min: 1,
+		max: Infinity,
+		call: (a) => {
+			const numbers = collectNumbers(a).sort((x, y) => x - y);
+			if (numbers.length === 0) return null;
+			const middle = Math.floor(numbers.length / 2);
+			return numbers.length % 2 === 1 ? numbers[middle] : (numbers[middle - 1] + numbers[middle]) / 2;
+		},
+	},
+	pow: { min: 2, max: 2, call: (a) => finite(Math.pow(numericArg(a[0]), numericArg(a[1]))) },
+	sqrt: { min: 1, max: 1, call: (a) => finite(Math.sqrt(numericArg(a[0]))) },
+	cbrt: { min: 1, max: 1, call: (a) => finite(Math.cbrt(numericArg(a[0]))) },
+	sign: { min: 1, max: 1, call: (a) => Math.sign(numericArg(a[0])) },
+	mod: { min: 2, max: 2, call: (a) => applyBinary("%", a[0], a[1]) },
+	ln: { min: 1, max: 1, call: (a) => finite(Math.log(numericArg(a[0]))) },
+	log10: { min: 1, max: 1, call: (a) => finite(Math.log10(numericArg(a[0]))) },
+	log2: { min: 1, max: 1, call: (a) => finite(Math.log2(numericArg(a[0]))) },
+	exp: { min: 1, max: 1, call: (a) => finite(Math.exp(numericArg(a[0]))) },
+	pi: { min: 0, max: 0, call: () => Math.PI },
+	e: { min: 0, max: 0, call: () => Math.E },
 	floor: { min: 1, max: 1, call: (a) => Math.floor(numericArg(a[0])) },
 	ceil: { min: 1, max: 1, call: (a) => Math.ceil(numericArg(a[0])) },
 	now: { min: 0, max: 0, call: () => toISODateTime(new Date()) },
@@ -686,16 +804,79 @@ const FUNCTIONS: Record<string, FunctionDef> = {
 		},
 	},
 	formatdate: { min: 2, max: 2, call: (a) => formatDateWith(requireDate(a[0]), toText(a[1])) },
+	year: { min: 1, max: 1, call: (a) => requireDate(a[0]).getFullYear() },
+	month: { min: 1, max: 1, call: (a) => requireDate(a[0]).getMonth() + 1 },
+	// As in Notion, `date` is the day of the month and `day` the day of the week (Monday is 1).
+	date: { min: 1, max: 1, call: (a) => requireDate(a[0]).getDate() },
+	day: { min: 1, max: 1, call: (a) => requireDate(a[0]).getDay() || 7 },
+	hour: { min: 1, max: 1, call: (a) => requireDate(a[0]).getHours() },
+	minute: { min: 1, max: 1, call: (a) => requireDate(a[0]).getMinutes() },
+	timestamp: { min: 1, max: 1, call: (a) => requireDate(a[0]).getTime() },
+	fromtimestamp: {
+		min: 1,
+		max: 1,
+		call: (a) => {
+			const d = new Date(numericArg(a[0]));
+			if (isNaN(d.getTime())) fail("date out of range");
+			return toISODateTime(d);
+		},
+	},
 };
 
-function pickExtreme(args: Value[], wantMin: boolean): Value {
-	let best: number | null = null;
+/** The numbers in these arguments, a list's items spread out. Empty values add nothing. */
+function collectNumbers(args: Value[]): number[] {
+	const numbers: number[] = [];
 	for (const arg of args) {
-		if (arg === null) continue;
-		const n = toNumeric(arg);
-		if (best === null || (wantMin ? n < best : n > best)) best = n;
+		for (const item of isList(arg) ? arg : [arg]) {
+			if (item === null || (typeof item === "string" && item.trim() === "")) continue;
+			numbers.push(toNumeric(item));
+		}
 	}
-	return best;
+	return numbers;
+}
+
+function mean(numbers: number[]): number | null {
+	return numbers.length === 0 ? null : numbers.reduce((total, n) => total + n, 0) / numbers.length;
+}
+
+function pickExtreme(args: Value[], wantMin: boolean): Value {
+	const numbers = collectNumbers(args);
+	if (numbers.length === 0) return null;
+	return wantMin ? Math.min(...numbers) : Math.max(...numbers);
+}
+
+/** Round to `places` decimals (negative places round to tens, hundreds...), so 1.005 gives 1.01. */
+function roundTo(n: number, places: number): number {
+	if (places === 0 || Math.abs(n) >= 1e15) return Math.round(n);
+	if (places > 15) return n;
+	if (places < -15) return 0;
+	// Shifting the decimal point in the number's text avoids 1.005 * 100 = 100.49999999999999.
+	const shifted = Number(`${n}e${places}`);
+	if (isNaN(shifted)) return Math.round(n * 10 ** places) / 10 ** places;
+	return Number(`${Math.round(shifted)}e${-places}`);
+}
+
+/** A literal replacement whose result is checked before it is built, so it cannot run away. */
+function replaceLiteral(text: string, find: string, replacement: string, all: boolean): string {
+	if (find === "") return text;
+	const pieces = text.split(find);
+	if (pieces.length === 1) return text;
+	if (!all) return bounded(pieces[0] + replacement + pieces.slice(1).join(find));
+	if (text.length + (pieces.length - 1) * Math.max(0, replacement.length - find.length) > MAX_FORMULA_TEXT) {
+		fail("text too long");
+	}
+	return pieces.join(replacement);
+}
+
+/** A list, or a single value as a list of one. */
+function asList(value: Value): string[] {
+	if (value === null) return [];
+	return isList(value) ? value : [toText(value)];
+}
+
+function requireList(value: Value): string[] {
+	if (!isList(value)) fail("not a list");
+	return value;
 }
 
 // --- evaluator -------------------------------------------------------------
@@ -703,6 +884,8 @@ function pickExtreme(args: Value[], wantMin: boolean): Value {
 interface Context {
 	row: DatabaseRow;
 	properties: PropertyDef[];
+	/** Names bound by `let`/`const`. A Map, so a name like `constructor` is just a name. */
+	scope: Map<string, Value>;
 }
 
 /** `{Name}` / `prop("Name")`: match by name first, then id, then case-insensitively. */
@@ -736,6 +919,14 @@ function evaluate(node: Node, context: Context): Value {
 			return node.value;
 		case "prop":
 			return lookupProperty(node.name, context);
+		case "var": {
+			if (!context.scope.has(node.name)) fail(`unknown name ${node.name}`);
+			return context.scope.get(node.name) ?? null;
+		}
+		case "let": {
+			for (const binding of node.bindings) context.scope.set(binding.name, evaluate(binding.value, context));
+			return evaluate(node.body, context);
+		}
 		case "unary": {
 			if (node.op === "!") return !toBoolean(evaluate(node.operand, context));
 			return -toNumeric(evaluate(node.operand, context));
@@ -767,7 +958,27 @@ function evaluate(node: Node, context: Context): Value {
 				}
 				return lookupProperty(arg.value, context);
 			}
-			const fn = FUNCTIONS[name];
+			if (name === "ifs") {
+				// ifs(test, result, test, result, ..., fallback): the first test that holds wins.
+				const args = node.args;
+				if (args.length < 2) fail("ifs() needs a test and a result");
+				for (let i = 0; i + 1 < args.length; i += 2) {
+					if (toBoolean(evaluate(args[i], context))) return evaluate(args[i + 1], context);
+				}
+				return args.length % 2 === 1 ? evaluate(args[args.length - 1], context) : null;
+			}
+			if (name === "switch") {
+				// switch(value, case, result, case, result, ..., fallback)
+				const args = node.args;
+				if (args.length < 3) fail("switch() needs a value, a case and a result");
+				const value = evaluate(args[0], context);
+				for (let i = 1; i + 1 < args.length; i += 2) {
+					if (valuesEqual(value, evaluate(args[i], context))) return evaluate(args[i + 1], context);
+				}
+				return args.length % 2 === 0 ? evaluate(args[args.length - 1], context) : null;
+			}
+			// Own keys only: `constructor(1)` is not a function we have.
+			const fn = Object.prototype.hasOwnProperty.call(FUNCTIONS, name) ? FUNCTIONS[name] : undefined;
 			if (!fn) fail(`unknown function ${node.name}`);
 			if (node.args.length < fn.min || node.args.length > fn.max) {
 				fail(`${node.name}() got ${node.args.length} arguments`);
@@ -794,7 +1005,7 @@ export function runFormula(
 	if (source.length === 0) return null;
 	if (source.length > MAX_FORMULA_LENGTH) return null;
 	try {
-		const result = evaluate(parse(tokenize(source)), { row, properties });
+		const result = evaluate(parse(tokenize(source)), { row, properties, scope: new Map() });
 		if (result === null) return null;
 		if (isList(result)) return result.join(", ");
 		if (typeof result === "number") {

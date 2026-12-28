@@ -7,6 +7,17 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **More formula functions, and the `let` and `switch` the README already promised.**
+  `let name = …;` and `const name = …;` name part of a formula, and `switch(value, case,
+  result, …, fallback)` and `ifs(test, result, …, fallback)` pick a result and only work
+  out the one they take. New numbers: `sum`, `mean` (or `average`), `median`, `pow`, `sqrt`,
+  `cbrt`, `sign`, `mod`, `exp`, `ln`, `log10`, `log2`, `pi()`, `e()`, and `round(x, places)`.
+  New text and lists: `trim`, `concat`, `replace`, `repeat`, `join`, `split`, `first`, `last`,
+  `at`, `reverse`, `sort`, `unique`. New dates: `year`, `month`, `date`, `day`, `hour`,
+  `minute`, `timestamp`, `fromTimestamp`. `min` and `max` now take a list too. No text a
+  formula builds may pass 100,000 characters, which also stops `replaceAll` from growing one
+  without limit.
+
 - **Undo for table edits.** An Undo button above the table, Ctrl/Cmd+Z in it, and the
   command "Undo the last edit made in a database view" take back the last 50 edits
   to a cell, a row's name, or one property set on several rows. A value that was
