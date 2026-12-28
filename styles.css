@@ -2627,6 +2627,7 @@ button.nfo-feed-title {
 	min-width: 8rem;
 }
 
+.nfo-csv-decimal-note,
 .nfo-csv-count,
 .nfo-csv-progress {
 	color: var(--text-muted);

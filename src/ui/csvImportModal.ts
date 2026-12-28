@@ -1,7 +1,7 @@
 import { App, Modal, Notice, Setting, normalizePath } from "obsidian";
 import { DatabaseStore, DERIVED_TYPES, folderProblem } from "../db/store";
 import { DatabaseSchema, PROPERTY_TYPES, PROPERTY_TYPE_LABELS, PropertyType } from "../types";
-import { CsvTable, decodeText, readTable } from "../db/csvParse";
+import { CsvTable, decodeText, parseNumber, readTable } from "../db/csvParse";
 import { ColumnPlan, ImportPlan, planImport, runImport } from "../db/csvImport";
 import { runDetached } from "../utils/async";
 
@@ -192,6 +192,7 @@ export class CsvImportModal extends Modal {
 				);
 			}
 		}
+		if ((column.target === "new" ? column.type : existing?.type) === "number") this.drawDecimal(line, column);
 		if (column.end && (existing?.type ?? column.type) === "date") {
 			const end = column.end;
 			this.choice(
@@ -203,6 +204,29 @@ export class CsvImportModal extends Modal {
 				(target) => (end.target = target)
 			);
 		}
+	}
+
+	/**
+	 * Which mark a number column writes its decimals with. 1,250 can be either, so
+	 * the guess is shown with the first cell it changes, for the reader to overrule.
+	 */
+	private drawDecimal(line: HTMLElement, column: ColumnPlan): void {
+		this.choice(
+			line,
+			"nfo-csv-decimal",
+			`Decimal mark of ${column.name}`,
+			[[".", "Decimal point (1,250.5)"], [",", "Decimal comma (1.250,5)"]],
+			column.decimalComma ? "," : ".",
+			(mark) => {
+				column.decimalComma = mark === ",";
+				this.draw();
+			}
+		);
+		const cells = (this.table?.records ?? []).map((record) => record[column.column].trim());
+		const unclear = cells.find((cell) => parseNumber(cell, true) !== parseNumber(cell, false));
+		if (unclear === undefined) return;
+		const read = parseNumber(unclear, column.decimalComma);
+		line.createSpan({ cls: "nfo-csv-decimal-note", text: `“${unclear}” is read as ${read ?? "text"}` });
 	}
 
 	private labelled(parent: HTMLElement, text: string): HTMLElement {

@@ -447,6 +447,28 @@ test("the dialog previews, lets a type be changed and imports", async () => {
 	assert.equal(vault.frontmatter("Tasks/n3.md")?.count, "3");
 });
 
+/** Reported on 1.10.0: 1,250 read as 1.25 beside a 2,00, and nothing said so. */
+test("the dialog shows a number column's decimal mark and lets it be changed", async () => {
+	const vault = fakeVault([]);
+	openModals.length = 0;
+	new CsvImportModal(vault.app as never, vault.store).open();
+	const body = await choose("Name;Weight;Note\na;1,250;x\nb;2,00;y");
+	assert.equal(body.querySelectorAll(".nfo-csv-decimal").length, 1, "only a number column has one");
+	const mark = () => body.querySelector(".nfo-csv-decimal") as HTMLSelectElement;
+	const note = () => body.querySelector(".nfo-csv-decimal-note")?.textContent ?? "";
+	assert.equal(mark().value, ",");
+	assert.match(note(), /1,250.*1\.25/);
+	mark().value = ".";
+	mark().dispatchEvent(new Event("change", { bubbles: true }));
+	assert.equal(mark().value, ".");
+	assert.match(note(), /1,250.*1250/);
+
+	pressButton("Import");
+	await flush(50);
+	assert.equal(vault.frontmatter("Tasks/a.md")?.weight, 1250);
+	assert.equal(vault.frontmatter("Tasks/b.md")?.weight, 2);
+});
+
 test("the dialog says why a file cannot be read, and refuses a taken folder", async () => {
 	const vault = fakeVault([projects()]);
 	openModals.length = 0;
