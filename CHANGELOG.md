@@ -47,6 +47,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 - Saving a view's settings no longer drops its hidden columns, totals or board limits.
 - A row made with no values no longer starts with a stray `{}`.
 - A URL cell holding a `javascript:` or `data:` address is shown as text, not a link.
+- **Boards and galleries loaded covers from the web without asking.** The setting
+  "Load covers from the web", which is off by default, only applied to page covers.
+  It now decides for card covers too, so covers with a web address disappear from
+  boards and galleries until you turn it on, under Editing in the settings. Covers
+  stored in your vault are not affected.
 
 ## 1.9.0
 

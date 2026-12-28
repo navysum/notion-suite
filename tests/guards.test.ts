@@ -175,6 +175,35 @@ test("nothing reaches the network without a setting behind it", () => {
 });
 
 /**
+ * The same promise, for requests nobody writes as a call: a picture's address,
+ * or somebody's markdown. Covers on boards and galleries ignored the setting
+ * until 1.10.0, and the check above could not see it.
+ */
+test("whatever can load a picture asks a setting first", () => {
+	const gates: Record<string, RegExp> = {
+		[path.join("ui", "pageBanner.ts")]: /allowRemote \? text : null/,
+		[path.join("views", "board.ts")]: /ctx\.allowRemote \? text : null/,
+		[path.join("views", "gallery.ts")]: /coverUrl\(ctx, /,
+		[path.join("views", "map.ts")]: /mapConsent === host/,
+		[path.join("views", "feed.ts")]: /ctx\.allowRemote \? text : await localOnly\(/,
+		// The note's own text, which Obsidian would draw the same way without this plugin.
+		[path.join("views", "columns.ts")]: /part\.trim\(\)/,
+	};
+	const loads =
+		/\.(src|srcset|poster|innerHTML)\s*=[^=]|setAttribute\(\s*["'](src|style)|"(img|iframe|video|audio)"|url\(|MarkdownRenderer\.render/;
+	const offenders = [...sources]
+		.filter(([, text]) => loads.test(text))
+		.filter(([file, text]) => !gates[file]?.test(text))
+		.map(([file]) => file);
+	assert.deepEqual(offenders, [], `These can load something without asking: ${offenders.join(", ")}`);
+
+	const passed = [...sources].filter(([, text]) => /allowRemote: this\.(plugin\.)?settings\.allowRemoteCovers/.test(text));
+	assert.deepEqual(passed.map(([file]) => file), ["main.ts", path.join("views", "databaseView.ts")]);
+	const css = readFileSync(path.join(process.cwd(), "styles.css"), "utf8");
+	assert.doesNotMatch(css, /@import|url\(\s*["']?(https?:)?\/\//);
+});
+
+/**
  * Bug class: a theme quietly restyling the plugin's own table.
  *
  * Reported from a real vault — every value in a row piled into the first

@@ -244,7 +244,7 @@ columns still show, so you can drag into them. Columns can carry totals as well 
 counts. See [Boards in depth](#10-boards-in-depth).
 
 **Gallery** — cards with cover images. Good for a reading list, recipes, or anything
-visual.
+visual. A cover on the web is shown only if you turn on *Load covers from the web*.
 
 **List** — a compact line per row. If the database has a checkbox property, it becomes a
 tickable to-do list.
@@ -272,7 +272,8 @@ not followed round.
 note's own text. Newest first unless the view sorts otherwise. The date is the
 note's creation time, or a date property you choose with the **Date** button above
 the feed. Long notes are cut off with **Show more**, and a feed inside a feed
-lists its posts without their text.
+lists its posts without their text. Pictures on the web show as links until you turn
+on *Load covers from the web*.
 
 **Map** — the rows as pins. Choose which property holds each row's place: it reads
 `51.5, -0.12`, `51.5° N, 0.12° W`, a two-item list, or a pasted Google, Apple,
@@ -1068,17 +1069,27 @@ report for every listed plugin:
   writes property values into their frontmatter. That is the entire point of it.
 - **The network: only if you ask.** No telemetry, no accounts, no remote calls.
   Charts are drawn locally as SVG, with no charting library, and nothing is
-  loaded from a CDN. There are two exceptions, both **off until you say so**. A
-  page cover set to an `http(s)` address — common in Notion exports — has to be
-  fetched from that server to be shown, telling it your IP address and when you
-  opened the note; turn it on under *Load covers from the web*. Covers stored in
-  your vault always work and never touch the network. A **map** view can load map
-  pictures from a tile server (OpenStreetMap by default), which then learns your
-  IP address and which area you look at; it asks on the map itself first.
+  loaded from a CDN. There are two exceptions, both **off until you say so**.
+  - **Pictures with a web address**, common in Notion exports, have to be fetched
+    from their server to be shown, telling it your IP address and when you looked.
+    One setting, *Load covers from the web*, decides for page covers, for the
+    covers of board and gallery cards, and for pictures, video and frames in the
+    notes a feed shows. While it is off, covers are left out and a feed shows links
+    or the HTML as text; a note embedded in a post becomes a link if it holds
+    something of the kind. Pictures stored in your vault always work and never touch
+    the network.
+  - **A map** can load map pictures from a tile server (OpenStreetMap by default),
+    which then learns your IP address and which area you look at. It asks on the map
+    itself first.
+
+  Neither changes what Obsidian and other plugins do: a note you open loads its own
+  web pictures as it always has, and a block that something else draws inside a feed
+  post, such as Mermaid or Dataview, follows that thing's rules.
 - **Your clipboard: never.** Nothing is read from or written to it.
 - **Code execution: never.** The formula engine is a hand-written parser, not
-  `eval` — a build-failing test enforces that, and another fails the build if
-  any network call appears in the source.
+  `eval` — a build-failing test enforces that, and two more fail the build if a
+  network call, or a picture that does not ask the setting first, appears in the
+  source.
 
 You do not have to take that on trust. The directory's review reports no
 suspicious network patterns, no obfuscation, and reproduces the released
@@ -1095,7 +1106,8 @@ provably the code you are running.
 - **Trigger character** — use something other than `/`.
 - **Page icons and covers** — show them above the note title, and set the cover height.
 - **Properties on the page** — a row's properties, editable at the top of its note.
-- **Load covers from the web** — off by default; see [What this plugin touches](#15-what-this-plugin-touches).
+- **Load covers from the web** — page covers, card covers and pictures in feed posts;
+  off by default; see [What this plugin touches](#15-what-this-plugin-touches).
 - **Notion typography** — Notion-like heading sizes, line spacing and callout styling.
 - **Default folder** — where new databases get created. Default `Databases`.
 - **Show the databases sidebar on startup**.

@@ -2,9 +2,11 @@ import { Component, MarkdownRenderer } from "obsidian";
 import { DatabaseRow, PropertyDef, ViewConfig } from "../types";
 import { openRow, rowContextMenu, ViewContext } from "./context";
 import { findProperty } from "../db/query";
+import { findEmbeds } from "../db/synced";
 import { formatValue, isEmpty } from "../db/value";
 import { autoColor, pill, rowIcon } from "../utils/dom";
 import { formatDate, parseDate } from "../utils/dates";
+import { BREAK, isMediaFile, withoutRemote } from "../utils/remote";
 import { asList } from "../utils/text";
 import { runDetached } from "../utils/async";
 import { choiceButton, renderScope, saveViewSetting } from "./viewSetting";
@@ -14,6 +16,8 @@ import { SurfaceState } from "./viewState";
 /** A body longer than either of these is cut until "Show more". */
 const CUT_CHARS = 1200;
 const CUT_LINES = 20;
+/** How deep notes embedded in notes are followed. */
+const MAX_EMBEDS = 5;
 
 function dateProperty(ctx: ViewContext, view: ViewConfig): PropertyDef | undefined {
 	return view.dateProperty ? findProperty(ctx.schema, view.dateProperty) : undefined;
@@ -41,6 +45,32 @@ function postBody(text: string): string {
 					: block
 		)
 		.trim();
+}
+
+/**
+ * The text with nothing left in it that loads from the web. An embedded note is
+ * drawn by Obsidian, out of reach, so one that would load something is a link.
+ */
+async function localOnly(
+	ctx: ViewContext,
+	markdown: string,
+	path: string,
+	above: string[] = []
+): Promise<string> {
+	let out = withoutRemote(markdown);
+	for (const embed of findEmbeds(out).reverse()) {
+		const target = embed.link.split("#")[0];
+		const file = target
+			? ctx.app.metadataCache.getFirstLinkpathDest(target, path)
+			: ctx.store.getFile(path);
+		if (!file || above.includes(file.path) || isMediaFile(file.path)) continue;
+		if (file.extension === "md" && above.length < MAX_EMBEDS) {
+			const text = await ctx.app.vault.cachedRead(file);
+			if ((await localOnly(ctx, text, file.path, [...above, file.path])) === text) continue;
+		}
+		out = out.slice(0, embed.index) + BREAK + out.slice(embed.index + 1);
+	}
+	return out;
 }
 
 /** The start of a long body, or null when it is short enough to show whole. */
@@ -151,7 +181,8 @@ export function renderFeed(
 	async function loadBody(body: HTMLElement, row: DatabaseRow): Promise<void> {
 		const file = ctx.store.getFile(row.path);
 		if (!file) return;
-		const markdown = postBody(await ctx.app.vault.cachedRead(file));
+		const text = postBody(await ctx.app.vault.cachedRead(file));
+		const markdown = ctx.allowRemote ? text : await localOnly(ctx, text, row.path);
 		// Checked after the read, by when a block inside a post is in the page: a
 		// feed there (a note can embed one) lists its posts and goes no deeper.
 		if (!alive || !markdown || container.closest(".nfo-feed-body")) return;

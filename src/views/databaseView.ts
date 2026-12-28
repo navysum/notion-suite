@@ -163,6 +163,7 @@ export class DatabaseItemView extends ItemView {
 			sidePeek: this.plugin.settings.sidePeek,
 			component: this,
 			map: this.plugin.mapAccess(),
+			allowRemote: this.plugin.settings.allowRemoteCovers,
 			refresh: () => this.render(),
 			// A full-page database has no block to write settings back into, so
 			// view changes are held for the session rather than persisted.

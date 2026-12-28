@@ -35,6 +35,8 @@ export interface ViewContext {
 	embedded?: boolean;
 	/** Map consent and tile address. Absent means no tiles are ever requested. */
 	map?: MapAccess;
+	/** Whether covers and pictures may be loaded from the web. Absent means no. */
+	allowRemote?: boolean;
 	/** Sub-item rows the user has collapsed, by path. Mutated in place. */
 	collapsed?: Set<string>;
 	/** Rows ticked for a bulk edit, by path. Mutated in place. */
