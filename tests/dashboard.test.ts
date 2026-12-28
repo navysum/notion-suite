@@ -251,6 +251,18 @@ test("editing a form panel leaves the dashboard's own block alone", async () => 
 	assert.match(panelEls()[0].textContent ?? "", /Report a bug/);
 });
 
+test("retitling a saved form leaves the panel that shows it working", async () => {
+	const { panelEls, ctx, schema } = mount([{ view: "Bug form" }]);
+	schema.views.push({ id: "f", name: "Bug form", type: "form", databaseId: schema.id });
+	ctx.refresh();
+	click(panelEls()[0].querySelector(".nfo-form-edit"));
+	type(currentModal().contentEl.querySelector(".nfo-form-title-input"), "Report a bug");
+	pressButton("Save");
+	await settle(5);
+	ctx.refresh();
+	assert.equal(panelEls()[0].querySelector(".nfo-form-title")?.textContent, "Report a bug");
+});
+
 test("a widget changed from a fixed-date countdown to another kind can be saved", () => {
 	const { schema } = mount([]);
 	let saved: Record<string, unknown> | null = null;

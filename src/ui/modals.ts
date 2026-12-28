@@ -10,6 +10,7 @@ import {
 	TFile,
 } from "obsidian";
 import { DatabaseStore, defaultRowTemplate, slugify } from "../db/store";
+import { joinList, splitList } from "../db/csvParse";
 import {
 	DatabaseSchema,
 	ChartKind,
@@ -269,7 +270,7 @@ export class InsertViewModal extends Modal {
 			.map((rule) => `${rule.property} ${rule.direction}`)
 			.join("\n");
 		this.title = config.name ?? "";
-		this.properties = (config.visibleProperties ?? []).join(", ");
+		this.properties = joinList(config.visibleProperties ?? []);
 		this.coverProperty = config.coverProperty ?? "";
 		this.locationProperty = config.locationProperty ?? "";
 		this.timelineStart = config.timelineStart ?? "";
@@ -588,19 +589,19 @@ export class InsertViewModal extends Modal {
 		if (!schema) return "";
 		const lines = [`database: ${yamlText(schema.name)}`, `view: ${this.viewType}`];
 		// Written whatever the view, so switching away and back loses nothing.
-		if (this.groupBy) lines.push(`group: ${this.groupBy}`);
+		if (this.groupBy) lines.push(`group: ${yamlText(this.groupBy)}`);
 		if (this.dateBuckets) lines.push("buckets: true");
-		if (this.dateProperty) lines.push(`date: ${this.dateProperty}`);
-		if (this.timelineStart) lines.push(`start: ${this.timelineStart}`);
-		if (this.timelineEnd) lines.push(`end: ${this.timelineEnd}`);
+		if (this.dateProperty) lines.push(`date: ${yamlText(this.dateProperty)}`);
+		if (this.timelineStart) lines.push(`start: ${yamlText(this.timelineStart)}`);
+		if (this.timelineEnd) lines.push(`end: ${yamlText(this.timelineEnd)}`);
 		if (this.timelineScale && this.timelineScale !== "day") {
 			lines.push(`scale: ${this.timelineScale}`);
 		}
-		if (this.blockedBy) lines.push(`blocked_by: ${this.blockedBy}`);
+		if (this.blockedBy) lines.push(`blocked_by: ${yamlText(this.blockedBy)}`);
 		if (this.shiftDependents) lines.push("shift: true");
-		if (this.locationProperty) lines.push(`location: ${this.locationProperty}`);
+		if (this.locationProperty) lines.push(`location: ${yamlText(this.locationProperty)}`);
 		if (this.panels?.length) lines.push(`panels: ${JSON.stringify(this.panels)}`);
-		if (this.coverProperty) lines.push(`cover: ${this.coverProperty}`);
+		if (this.coverProperty) lines.push(`cover: ${yamlText(this.coverProperty)}`);
 		if (this.cardSize) lines.push(`size: ${this.cardSize}`);
 
 		const filters = this.filter
@@ -616,16 +617,16 @@ export class InsertViewModal extends Modal {
 			.split("\n")
 			.map((line) => line.trim())
 			.filter(Boolean);
-		if (sorts.length === 1) lines.push(`sort: ${yamlText(sorts[0])}`);
-		else if (sorts.length > 1) {
+		// A lone line is split at its commas when read, so one of those is listed.
+		if (sorts.length === 1 && !sorts[0].includes(",")) lines.push(`sort: ${yamlText(sorts[0])}`);
+		else if (sorts.length > 0) {
 			lines.push("sort:");
 			for (const rule of sorts) lines.push(`  - ${yamlText(rule)}`);
 		}
 
-		const properties = this.properties
-			.split(",")
-			.map((name) => name.trim())
-			.filter(Boolean);
+		const properties = splitList(this.properties).map((name) =>
+			/^\p{L}[\p{L}\p{N}_ -]*$/u.test(name) ? yamlText(name) : JSON.stringify(name)
+		);
 		if (properties.length > 0) lines.push(`properties: [${properties.join(", ")}]`);
 		if (this.limit) lines.push(`limit: ${this.limit}`);
 		if (this.description) lines.push(`description: ${JSON.stringify(this.description)}`);

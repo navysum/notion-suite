@@ -467,6 +467,8 @@ export class DatabaseStore extends Events {
 	): Promise<void> {
 		const file = this.getFile(rowPath);
 		if (!file) return;
+		// What the row holds now, for a rule or a repeat that asks once it has changed.
+		this.latest(file);
 		const prop = schema.properties.find((p) => p.id === propertyId);
 		// Computed properties are derived on read; there is nothing to persist.
 		if (prop && DERIVED_TYPES.includes(prop.type)) return;

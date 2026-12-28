@@ -99,8 +99,25 @@ const TRAILING_UNIT = new RegExp(`(?:%|${MONEY})$`);
 /** Whole digits in groups, as in 1.234.567. An address or a version number is not that. */
 const isGrouped = (s: string): boolean => /^-?[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)$/.test(s);
 
-export function parseNumber(text: string): number | null {
-	let s = text.replace(/\s/g, "").replace(LEADING_MONEY, "$1").replace(TRAILING_UNIT, "");
+const bareAmount = (text: string): string =>
+	text.replace(/\s/g, "").replace(LEADING_MONEY, "$1").replace(TRAILING_UNIT, "");
+
+/**
+ * Whether a column writes its decimals with a comma. 1,250 and 1.250 read either
+ * way, so the cells that can only be read one way decide for the rest.
+ */
+export function usesDecimalComma(values: string[]): boolean {
+	const amounts = values.map(bareAmount);
+	const comma = /^-?(0,\d+|\d+,(\d{1,2}|\d{4,})|\d{4,},\d+|\d{1,3}(\.\d{3})+,\d*|\d{1,3}(\.\d{3}){2,})$/;
+	const dot = /^-?(\d*\.(\d{1,2}|\d{4,})|0?\.\d+|\d{4,}\.\d+|[\d,]+,\d+\.\d*|\d{1,3}(,\d{3}){2,})$/;
+	return amounts.some((s) => comma.test(s)) && !amounts.some((s) => dot.test(s));
+}
+
+export function parseNumber(text: string, decimalComma = false): number | null {
+	let s = bareAmount(text);
+	if (decimalComma && /^-?([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d*)?$/.test(s)) {
+		return Number(s.replace(/\./g, "").replace(",", "."));
+	}
 	const dot = s.lastIndexOf(".");
 	const comma = s.lastIndexOf(",");
 	if (dot >= 0 && comma >= 0) {

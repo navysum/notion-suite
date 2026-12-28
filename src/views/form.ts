@@ -58,12 +58,12 @@ export function renderForm(
 	const form = parent.createDiv({ cls: "nfo-form" });
 
 	const head = form.createDiv({ cls: "nfo-form-head" });
-	head.createDiv({ cls: "nfo-form-title", text: view.name || view.title || ctx.schema.name });
+	head.createDiv({ cls: "nfo-form-title", text: view.title || view.name || ctx.schema.name });
 	addEditButton(head, "Edit form", () => {
 		new FormEditorModal(
 			ctx.app,
 			ctx.schema,
-			{ title: view.name || view.title || "", description: view.description ?? "", questions },
+			{ title: view.title || view.name || "", description: view.description ?? "", questions },
 			(settings) => saveForm(ctx, view, settings)
 		).open();
 	}).addClass("nfo-form-edit");
@@ -190,9 +190,8 @@ function saveForm(ctx: ViewContext, view: ViewConfig, settings: FormSettings): v
 		ctx.refresh();
 		return;
 	}
-	// Naming a page's own form would list it as a saved view.
-	if (view.name) view.name = title || ctx.schema.name;
-	else view.title = title;
+	// Not its name: dashboards find a saved view by that, and a named one is listed.
+	view.title = title;
 	runWrite(
 		ctx,
 		"save that form",

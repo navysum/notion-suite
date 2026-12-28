@@ -219,7 +219,8 @@ test("editing a saved form is kept on the database", async () => {
 	const view = mount({ id: "v", name: "Old" }, s);
 	editForm(view);
 	await flush();
-	assert.equal(s.views[0].name, edited.title);
+	assert.equal(s.views[0].title, edited.title);
+	assert.equal(s.views[0].name, "Old", "dashboards find a saved view by its name");
 	assert.equal(s.views[0].description, edited.description);
 	assert.deepEqual(s.views[0].questions, edited.questions);
 	assert.deepEqual(asked(view.container), ["notes", "name"]);

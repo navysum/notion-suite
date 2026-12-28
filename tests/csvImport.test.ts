@@ -502,3 +502,23 @@ test("an import that fails after making its database can be tried again", async 
 	assert.deepEqual(vault.store.all()[0].properties.map((p) => p.name), ["Count"]);
 	assert.equal(vault.frontmatter("Tasks/a.md")?.count, 1);
 });
+
+/** 1,250 and 1.250 read either way, so one cell alone cannot say. */
+test("a column's decimal mark comes from the cells that can only be read one way", async () => {
+	for (const [cells, want] of [
+		[["0,750", "1,250", "12,5"], [0.75, 1.25, 12.5]],
+		[["1.250", "12.500,00", "999,00"], [1250, 12500, 999]],
+		[["1,250", "3.5"], [1250, 3.5]],
+		[["1.250", "0.5"], [1.25, 0.5]],
+		[["1,250", "2,000"], [1250, 2000]],
+		[["1,250.00", "999"], [1250, 999]],
+		[["12,34,567.00", "1,250"], [1234567, 1250]],
+		[["1.234.567", "1,5 €"], [1234567, 1.5]],
+	] as [string[], number[]][]) {
+		const vault = fakeVault([]);
+		const table = readTable(["Name;Weight", ...cells.map((cell, i) => `r${i};${cell}`)].join("\n"));
+		const schema = await vault.store.createDatabase({ name: "W", folder: "W", properties: [] });
+		await runImport(vault.store, schema, table, planImport(vault.store, table, null));
+		assert.deepEqual(cells.map((_, i) => vault.frontmatter(`W/r${i}.md`)?.weight), want, cells.join(" | "));
+	}
+});

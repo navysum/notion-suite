@@ -788,3 +788,15 @@ test("the colour rules window keeps a value holding 'or' in one piece", () => {
 		rules
 	);
 });
+
+test("saving a view's settings keeps awkward property names whole", () => {
+	const store = { get: () => makeSchema() } as never;
+	const config = parseViewBlock(
+		"database: Tasks\nview: board\ngroup: \"#1\"\nproperties: [\"Stage: now\", \"Cost, net\", \"Due\"]\nsort: [\"Cost, net desc\"]"
+	).config!;
+	const modal = new InsertViewModal({} as never, store, () => undefined, config);
+	const body = (modal as unknown as { buildBody(): string }).buildBody();
+	assert.match(body, /^group: "#1"$/m);
+	assert.match(body, /^properties: \["Stage: now", "Cost, net", Due\]$/m);
+	assert.match(body, /^sort:\n {2}- Cost, net desc$/m);
+});

@@ -2,7 +2,7 @@ import { DatabaseSchema, PropertyDef, PropertyType } from "../types";
 import { DatabaseStore, DERIVED_TYPES, highestUsedId, sanitizeFileName } from "./store";
 import { findProperty } from "./query";
 import { autoColor } from "../utils/dom";
-import { CsvTable, parseImportDate, parseNumber, splitList, splitRange } from "./csvParse";
+import { CsvTable, parseImportDate, parseNumber, splitList, splitRange, usesDecimalComma } from "./csvParse";
 import { propertyKey } from "../ui/propertyModal";
 import { reminderKeyFor } from "./reminder";
 
@@ -25,6 +25,8 @@ export interface ColumnPlan {
 	idPrefix?: string;
 	/** Whether 03/04 is the third of April. */
 	dayFirst: boolean;
+	/** Whether 1,250 is one and a quarter. */
+	decimalComma: boolean;
 	/** Where the far end of a date range goes. */
 	end?: { name: string; target: string };
 }
@@ -156,6 +158,7 @@ export function planImport(
 			name,
 			target: claim(schema ? findProperty(schema, name) : undefined),
 			dayFirst: dayComesFirst(values),
+			decimalComma: usesDecimalComma(values),
 		};
 		if (range) {
 			const end = `${name} end`;
@@ -170,18 +173,17 @@ interface Writer {
 	plan: ColumnPlan;
 	column: number;
 	prop: PropertyDef;
-	dayFirst: boolean;
 	end?: PropertyDef;
 }
 
 /** What one cell becomes. `kept` marks text that did not fit its column's type. */
-function convert(prop: PropertyDef, cell: string, dayFirst: boolean): { value: unknown; kept?: boolean } {
+function convert(prop: PropertyDef, cell: string, plan: ColumnPlan): { value: unknown; kept?: boolean } {
 	const text = cell.trim();
 	if (!text) return { value: undefined };
 	const asWritten = { value: cell, kept: true };
 	switch (prop.type) {
 		case "number": {
-			const n = parseNumber(text);
+			const n = parseNumber(text, plan.decimalComma);
 			if (n === null) return asWritten;
 			return { value: prop.numberFormat === "percent" && text.endsWith("%") ? n / 100 : n };
 		}
@@ -189,7 +191,7 @@ function convert(prop: PropertyDef, cell: string, dayFirst: boolean): { value: u
 			if (/^(yes|true|x|1)$/i.test(text)) return { value: true };
 			return /^(no|false|0)$/i.test(text) ? { value: false } : asWritten;
 		case "date": {
-			const date = parseImportDate(text, dayFirst);
+			const date = parseImportDate(text, plan.dayFirst);
 			return date ? { value: date } : asWritten;
 		}
 		case "multiselect":
@@ -271,7 +273,7 @@ async function prepare(
 					? make(column.end.name, "date")
 					: existing(column.end.target);
 		}
-		writers.push({ plan: column, column: column.column, prop, dayFirst: column.dayFirst, end });
+		writers.push({ plan: column, column: column.column, prop, end });
 	}
 	const filled = new Set<PropertyDef>();
 	for (const prop of writers.flatMap((w) => (w.end ? [w.prop, w.end] : [w.prop]))) {
@@ -288,12 +290,12 @@ async function prepare(
 			column.target = prop.id;
 			if (column.end && end) column.end.target = end.id;
 		}
-		for (const { column, prop } of writers) {
+		for (const { plan: read, column, prop } of writers) {
 			if (!["select", "status", "multiselect"].includes(prop.type)) continue;
 			const options = (prop.options ??= []);
 			const known = new Set(options.map((o) => o.name));
 			for (const record of table.records) {
-				const { value } = convert(prop, record[column], false);
+				const { value } = convert(prop, record[column], read);
 				for (const name of Array.isArray(value) ? (value as string[]) : [value as string]) {
 					if (!name || known.has(name)) continue;
 					known.add(name);
@@ -393,7 +395,7 @@ export async function runImport(
 		const values: Record<string, unknown> = {};
 		let kept = 0;
 		let renumbered = 0;
-		for (const { column, prop, dayFirst, end } of writers) {
+		for (const { plan: read, column, prop, end } of writers) {
 			if (prop.type === "uniqueid") {
 				if (record[column].trim() && writtenId(record[column]) !== reserved[i][prop.id]) renumbered++;
 				continue;
@@ -401,12 +403,12 @@ export async function runImport(
 			let cell = record[column];
 			if (end) {
 				const [from, to] = splitRange(cell);
-				if (to && parseImportDate(from, dayFirst) && parseImportDate(to, dayFirst)) {
+				if (to && parseImportDate(from, read.dayFirst) && parseImportDate(to, read.dayFirst)) {
 					cell = from;
-					values[end.id] = parseImportDate(to, dayFirst);
+					values[end.id] = parseImportDate(to, read.dayFirst);
 				}
 			}
-			const converted = convert(prop, cell, dayFirst);
+			const converted = convert(prop, cell, read);
 			values[prop.id] = converted.value;
 			if (converted.kept) kept++;
 		}
