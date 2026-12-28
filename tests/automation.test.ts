@@ -419,6 +419,9 @@ test("through the store, a condition on a relation reads the titles, however the
 	assert.equal(await fires([{ property: "project", is: "Alpha", not: true }], ["[[Alpha]]"]), false);
 	assert.equal(await fires([{ property: "project", is: "Alpha" }], "Alpha, Beta"), true, "two titles");
 	assert.equal(await fires([{ property: "project", is: "Beta", not: true }], "Alpha"), true);
+	// The title in the rule may be typed as a link too.
+	assert.equal(await fires([{ property: "project", is: "[[Alpha]]" }], "[[Alpha]]"), true, "a link typed into the rule");
+	assert.equal(await fires([{ property: "project", is: "Projects/Alpha", not: true }], ["[[Alpha]]"]), false, "a path typed into the rule");
 });
 
 test("through the store, a condition on a computed property stops the rule", async () => {

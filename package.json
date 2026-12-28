@@ -9,6 +9,7 @@
     "typecheck": "tsc -noEmit -skipLibCheck",
     "lint": "eslint .",
     "test": "node tests/run.mjs",
+    "test:live": "npm run build && node tests/live/run.mjs",
     "version": "node version-bump.mjs && git add manifest.json versions.json"
   },
   "keywords": [

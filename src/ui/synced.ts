@@ -276,8 +276,12 @@ export class SyncedBlocks {
 			runDetached("save that synced block", async () => {
 				if (!(await this.save(path, draft, sent))) return showTheirs();
 				// What was typed while it saved is not saved yet: keep the box for it.
-				if (draft.text !== sent) draft.base = sent;
-				else close();
+				if (draft.text === sent) return close();
+				draft.base = sent;
+				// What they wrote has been written over, so it is not what is there now.
+				draft.theirs = undefined;
+				box.querySelector(".nfo-synced-theirs")?.remove();
+				save.setText("Save");
 			});
 		};
 		const save = this.button(box, "Save", submit);

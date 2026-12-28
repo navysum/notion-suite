@@ -526,7 +526,22 @@ export class DatabaseStore extends Events {
 		// A computed property is not stored, so what is read for it is a guess.
 		const known = (id: string) =>
 			schema.properties.some((p) => p.id === id && !DERIVED_TYPES.includes(p.type));
-		const rules = firedBy(schema.automations, propertyId, before, after, reads, read, known);
+		// A relation's title may be typed into a rule as a link or a path, as it may be held.
+		const relations = new Set(schema.properties.filter((p) => p.type === "relation").map((p) => p.id));
+		const named = (schema.automations ?? []).map((rule) =>
+			!Array.isArray(rule.only)
+				? rule
+				: {
+						...rule,
+						only: (rule.only as unknown[]).map((condition) => {
+							const c = condition as { property?: unknown; is?: unknown };
+							return typeof c?.property === "string" && relations.has(c.property) && typeof c.is === "string"
+								? { ...c, is: linkNames([c.is])[0] ?? "" }
+								: condition;
+						}) as typeof rule.only,
+					}
+		);
+		const rules = firedBy(named, propertyId, before, after, reads, read, known);
 		if (rules.length === 0) return;
 
 		await this.app.fileManager.processFrontMatter(

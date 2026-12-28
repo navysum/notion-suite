@@ -1345,6 +1345,7 @@ npm install
 npm run dev        # rebuild on save
 npm run build      # typecheck, then a production bundle
 npm test           # the full test suite
+npm run test:live  # the plugin in a real Obsidian, on a throwaway vault (needs Obsidian)
 npm run lint       # eslint, including eslint-plugin-obsidianmd
 npm run typecheck  # types only
 ```

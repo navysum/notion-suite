@@ -48,6 +48,9 @@ CI runs all four on every push and pull request, and the release workflow runs
 them again before it publishes. A release cannot be cut from a tree that fails
 any of them.
 
+A fifth check, `npm run test:live`, runs the built plugin in a real Obsidian on a throwaway
+vault. It needs Obsidian installed, so CI does not run it; run it before a release.
+
 ## Rules
 
 ### 1. Per-view state is keyed on a stable host, never on an element a render creates

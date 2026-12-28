@@ -557,3 +557,27 @@ test("text typed as a save starts is not written, nor taken for a conflict later
 	assert.equal(v.contents.get(ORIGINAL), `${HEAD}one two three\n`);
 	assert.ok(!area.isConnected, "the second save was not a conflict with the first");
 });
+
+test("after Save over it, typing during the save clears the old clash message", async () => {
+	const v = vault({ [ORIGINAL]: `${HEAD}9 to 5\n`, "A.md": "" });
+	const embed = v.copy("A.md");
+	v.synced.decorate(embed);
+	dblclick(embed.querySelector(".markdown-embed-content")!);
+	await settle(5);
+	const area = embed.querySelector("textarea")!;
+	type(area, "mine");
+	v.contents.set(ORIGINAL, `${HEAD}theirs\n`);
+	press(area, "Enter", { ctrlKey: true });
+	await settle(5);
+	assert.ok(embed.querySelector(".nfo-synced-theirs"), "the clash is shown");
+	const process = v.app.vault.process;
+	v.app.vault.process = async (file: TFile, change: (data: string) => string) => {
+		await settle(20);
+		await process(file, change);
+	};
+	press(area, "Enter", { ctrlKey: true });
+	type(area, "mine and more");
+	await settle(60);
+	assert.equal(embed.querySelector(".nfo-synced-theirs"), null, "what they wrote is no longer what is there");
+	assert.equal(button(embed, "Save over it"), undefined);
+});

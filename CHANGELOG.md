@@ -3,6 +3,23 @@
 All notable changes to this plugin are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- **A rule's condition on a relation** can be typed as a link or a path (`[[Alpha]]`,
+  `Projects/Alpha`) and still means the note's title.
+- **A synced block's editor**, after *Save over it*, no longer keeps showing what the
+  original said if you type while that save is under way.
+
+### For developers
+
+- `npm run test:live` builds the plugin and checks it in a real Obsidian on a throwaway
+  vault: the week calendar, undo, rules, a dashboard panel from another database, typing
+  into a synced block, map search and what it refuses, the formula functions, and that a
+  server's redirect is followed. It needs Obsidian and Node 22 or newer, and says so and
+  stops if it has no Obsidian.
+
 ## 1.11.0
 
 ### Added
