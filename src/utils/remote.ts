@@ -50,8 +50,9 @@ function tagLoads(name: string, written: string): boolean {
 			: /\b(src|srcset|srcdoc|poster|data|background|style|href)\s*=|url\s*\(/i;
 	if (name !== "style" && !source.test(attributes)) return false;
 	const packed = attributes
+		// A picture's own data address ends where its value does; run on, it swallows the next address.
+		.replace(/([="'(])data:image\/(png|jpe?g|gif|webp);base64,[\w+/=]*(?=["')\s>]|$)/gi, "$1")
 		.replace(/\s+/g, "")
-		.replace(/data:image\/(png|jpe?g|gif|webp);base64,[\w+/=]*/gi, "")
 		.replace(/([="'(])(app:\/\/|file:\/\/\/(?!\/))/gi, "$1");
 	return /https?:|\/\//i.test(packed) || DISGUISED.test(packed);
 }

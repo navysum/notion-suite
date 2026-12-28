@@ -305,6 +305,20 @@ test("a tag with %% in it is shown as text whatever the rest of the note holds",
 	assert.equal((await drawn(away)).raw, away);
 });
 
+/** Found by a security review: a picture's own data address ran on over the address after it. */
+test("a picture's data address does not hide a web address after it", async () => {
+	for (const tag of [
+		"<img src=data:image/png;base64,AAAA srcset=//x.example/p.png>",
+		"<img src=data:image/png;base64,AAAA\nsrcset=https://x.example/p.png>",
+	]) {
+		const { raw, seen } = await drawn(tag);
+		assert.doesNotMatch(raw, /<img/, tag);
+		assert.equal(seen, tag);
+	}
+	const embedded = '<img src="data:image/png;base64,AA//BB" alt="a"> <img src=data:image/gif;base64,R0lG>';
+	assert.equal((await drawn(embedded)).raw, embedded);
+});
+
 test("what is stored in the vault, links and code samples are left as written", async () => {
 	const local = [
 		'![a](Pics/a%20(1).png "t") ![b](<a b.jpg>) ![c](data:image/png;base64,AA//BB) ![[p.png]]',
