@@ -237,7 +237,9 @@ so it sticks — it isn't just a preview.
 **Table** — a spreadsheet. Click any cell to edit it. Click a column header to sort,
 hide it, or set a **footer calculation** (sum, average, percent checked…). Rows with
 sub-items get a twisty to fold them away. Set **Group by** and the table splits
-into foldable bands, each with its own count and its own totals.
+into foldable bands, each with its own count and its own totals. **Undo** (the button
+above the table, or Ctrl/Cmd+Z with the table clicked) takes back the last edit; see
+[Undo](#undo).
 
 **Board** — kanban. Drag cards between columns to change the grouping property. Empty
 columns still show, so you can drag into them. Columns can carry totals as well as
@@ -693,6 +695,22 @@ Tick the box beside several rows in a table and a bar appears. It sets one
 property across every ticked row at once — the fastest way to re-triage a
 backlog. Deleting from that bar asks first, and tells you how many sub-items
 are about to be orphaned so you can take them too.
+
+### Undo
+
+The button **Undo** appears above a table once something in it has been edited, and
+Ctrl/Cmd+Z does the same when the table has been clicked and no box is being typed
+in. The command **Notion: Undo the last edit made in a database view** takes back the
+latest edit in any database. It covers editing a cell, renaming a row from the table,
+and setting a property on several ticked rows (those are undone together).
+
+- It goes back through the last 50 edits, newest first, and ends when Obsidian closes.
+- A value is put back only if it still holds what the edit wrote. If it was changed
+  since, in the note or by a later edit, it is left alone and you are told.
+- What an automation did in answer to the edit stays, and so does the next row of a
+  repeating row that was ticked off, which is why that edit is not offered for undo.
+- A cell edited on a board or gallery card goes on the same list. Deleting rows, and
+  moving a card or a calendar entry by dragging, are not covered.
 
 ### Duplicating a row
 
@@ -1172,6 +1190,7 @@ Bind any of these to a key in Settings → Hotkeys.
 | Toggle the checkbox property on the active row | Tick a to-do from inside the note |
 | Assign unique IDs to existing rows | Backfills a Unique ID property |
 | Toggle the slash menu | On/off without opening settings |
+| Undo the last edit made in a database view | Takes back a cell, a title or a bulk edit |
 | Refresh all database views | When something looks stale |
 | Show upcoming reminders | Overdue, and due in the next seven days |
 | Set a reminder for this row | Time of day and reminder for the open row |
@@ -1314,6 +1333,7 @@ src/
     confirmModal.ts  confirm() and choose() dialogs
     widgetPanelModal.ts a dashboard's widget settings
     bulkModal.ts     setting one property across many rows
+    undo.ts          the list of edits that can be taken back
     filterBuilder.ts click-to-build filters and sorts
     propertyPanel.ts a row's properties at the top of its own note
     relationModal.ts picking which rows a relation points at

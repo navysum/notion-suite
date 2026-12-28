@@ -124,6 +124,19 @@ export function fakeVault(
 		},
 		workspace: { getLeaf: () => ({ openFile: async () => undefined }) },
 	};
+	// As Obsidian does: the same file object, under its new name.
+	Object.assign(app.fileManager, {
+		renameFile: async (file: TFile, target: string) => {
+			notes.set(target, notes.get(file.path)!);
+			notes.delete(file.path);
+			files.delete(file.path);
+			taken.delete(file.path.toLowerCase());
+			taken.add(target.toLowerCase());
+			const name = target.split("/").pop()!;
+			Object.assign(file, { path: target, basename: name.replace(/\.[^.]+$/, "") });
+			files.set(target, file);
+		},
+	});
 
 	let saves = 0;
 	const store = new DatabaseStore(app as never, async () => {

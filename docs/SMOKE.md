@@ -187,3 +187,10 @@ real desktop Obsidian. These have not.
     date, and the row does not open.
 42. On a phone, long-press a calendar entry and drag it to another day.
     **Right:** it moves and the page does not scroll.
+43. In a table, change a number cell, then press Ctrl/Cmd+Z with the table clicked, and
+    again after typing into a cell (and pressing Esc).
+    **Right:** the first puts the number back and says so; the second, with a box
+    open, undoes the typing in that box and not an edit.
+44. Edit a cell, then press the **Undo** button above the table.
+    **Right:** the value returns, the button goes when nothing is left, and the note
+    holds the old value.

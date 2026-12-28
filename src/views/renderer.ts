@@ -1,7 +1,8 @@
 import { Menu, Notice, setIcon } from "obsidian";
 import { DatabaseRow, PropertyDef, ViewConfig, ViewType, VIEW_TYPES } from "../types";
 import { queryRows } from "../db/query";
-import { runWrite, ViewContext } from "./context";
+import { runWrite, undoInView, ViewContext } from "./context";
+import { nextUndoLabel } from "../db/undo";
 import { runDetached } from "../utils/async";
 import { makeId } from "../db/store";
 import { SaveViewModal } from "../ui/saveViewModal";
@@ -271,6 +272,16 @@ function renderToolbar(
 	identity.createSpan({ cls: "nfo-db-count", text: activeType === "dashboard" ? "" : `${rowCount}` });
 
 	const actions = bar.createDiv({ cls: "nfo-toolbar-actions" });
+
+	const undoLabel = activeType === "table" ? nextUndoLabel(ctx.schema.id) : null;
+	if (undoLabel) {
+		const undoBtn = actions.createDiv({ cls: "nfo-toolbar-btn nfo-undo" });
+		setIcon(undoBtn.createSpan(), "undo-2");
+		undoBtn.createSpan({ text: "Undo" });
+		undoBtn.setAttribute("aria-label", `Undo ${undoLabel}`);
+		pressable(undoBtn);
+		undoBtn.addEventListener("click", () => undoInView(ctx));
+	}
 
 	const switcher = actions.createDiv({ cls: "nfo-toolbar-btn" });
 	setIcon(switcher.createSpan(), viewIcon(activeType));

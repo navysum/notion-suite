@@ -9,6 +9,7 @@ import {
 } from "obsidian";
 import { DEFAULT_SETTINGS, NotionSettingTab, NotionSettings } from "./settings";
 import { DatabaseStore } from "./db/store";
+import { canUndo, undoLast, undoMessage } from "./db/undo";
 import { parseChartBlock, parseViewBlock } from "./views/config";
 import { renderDatabaseView } from "./views/renderer";
 import { ViewContext } from "./views/context";
@@ -431,6 +432,21 @@ export default class NotionForObsidian extends Plugin {
 					const row = this.store.rows(schema).find((r) => r.path === file.path);
 					runDetached(`set ${prop.name}`, () =>
 						this.store.setValue(schema, file.path, prop.id, !row?.values[prop.id])
+					);
+				}
+				return true;
+			},
+		});
+
+		this.addCommand({
+			id: "undo-edit",
+			name: "Undo the last edit made in a database view",
+			checkCallback: (checking) => {
+				if (!canUndo()) return false;
+				if (!checking) {
+					undoLast(this.store).then(
+						(result) => new Notice(undoMessage(result)),
+						() => new Notice("Could not undo that edit.")
 					);
 				}
 				return true;

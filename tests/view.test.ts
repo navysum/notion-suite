@@ -427,6 +427,7 @@ test("adding an option keeps a value that was written as a bare string", async (
 			optionFor: () => undefined,
 			rawValue: () => undefined,
 			ensureOption: async () => undefined,
+			rawValue: () => undefined,
 			setValue: async (_s: unknown, _p: string, _k: string, value: unknown) => {
 				written.push(value);
 			},

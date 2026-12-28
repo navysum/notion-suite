@@ -1,6 +1,7 @@
 import { Menu, Notice, setIcon } from "obsidian";
 import { DatabaseRow, PropertyDef } from "../types";
 import { formatValue, isEmpty } from "../db/value";
+import { recordEdit } from "../db/undo";
 import { autoColor, pill } from "../utils/dom";
 import { formatDate, toISODate } from "../utils/dates";
 import { runWrite, ViewContext, openRow } from "./context";
@@ -87,10 +88,19 @@ function commit(ctx: ViewContext, row: DatabaseRow, prop: PropertyDef, value: un
 		ctx,
 		`set ${prop.name}`,
 		(async () => {
+			const before = ctx.store.rawValue(row.path, prop.id);
 			await ctx.store.setValue(ctx.schema, row.path, prop.id, value);
 			// Ticking off a repeating row creates its next occurrence.
 			const next = await ctx.store.repeatIfDue(ctx.schema, row.path, prop.id, value);
-			if (next) new Notice(`“${row.name}” repeats — next one due ${next}.`);
+			if (next) {
+				new Notice(`“${row.name}” repeats — next one due ${next}.`);
+				return;
+			}
+			recordEdit({
+				schema: ctx.schema.id,
+				label: `${prop.name} of “${row.name}”`,
+				edits: [{ kind: "value", path: row.path, property: prop.id, before, after: ctx.store.rawValue(row.path, prop.id) }],
+			});
 		})()
 	);
 }

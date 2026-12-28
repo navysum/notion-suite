@@ -183,6 +183,7 @@ body.nfo-no-view-names .nfo-toolbar-actions { margin-left: auto; }
 /* --- Table view ---------------------------------------------------------- */
 
 .nfo-table-scroll { overflow-x: auto; }
+.nfo-table-scroll:focus { outline: none; }
 
 /*
  * The plugin's own table, stated explicitly.

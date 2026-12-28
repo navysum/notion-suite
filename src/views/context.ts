@@ -5,6 +5,7 @@ import { DatabaseSchema, ViewType } from "../types";
 import { SaveTemplateModal } from "../ui/templateModal";
 import { descendantsOf } from "../db/tree";
 import { choose } from "../ui/confirmModal";
+import { undoLast, undoMessage } from "../db/undo";
 
 export interface ViewContext {
 	app: App;
@@ -43,6 +44,21 @@ export interface ViewContext {
 	selected?: Set<string>;
 }
 
+
+/** Take back the latest edit made in this database, say what came of it, and redraw. */
+export function undoInView(ctx: ViewContext): void {
+	undoLast(ctx.store, ctx.schema.id).then(
+		(result) => {
+			new Notice(undoMessage(result));
+			ctx.refresh();
+		},
+		(error: unknown) => {
+			console.error("Notion Suite: undo failed", error);
+			new Notice("Could not undo that edit.");
+			ctx.refresh();
+		}
+	);
+}
 
 /**
  * Run a write and re-render, saying so if it fails.

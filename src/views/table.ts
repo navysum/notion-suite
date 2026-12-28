@@ -2,7 +2,8 @@ import { Menu, Notice, setIcon } from "obsidian";
 import { DatabaseRow, PropertyDef, ViewConfig } from "../types";
 import { renderCell } from "./cells";
 import { autoColor, pill, rowIcon } from "../utils/dom";
-import { ViewContext, openRow, rowContextMenu, runWrite } from "./context";
+import { ViewContext, openRow, rowContextMenu, runWrite, undoInView } from "./context";
+import { Edit, canUndo, recordEdit } from "../db/undo";
 import { findProperty, groupRows } from "../db/query";
 import {
 	calculateColumn,
@@ -32,6 +33,18 @@ export function renderTable(
 ): void {
 	const scroller = container.createDiv({ cls: "nfo-table-scroll" });
 	const table = scroller.createEl("table", { cls: "nfo-table" });
+
+	// A click inside the table takes the focus, so that Ctrl+Z reaches it and not the note.
+	scroller.setAttribute("tabindex", "-1");
+	scroller.addEventListener("keydown", (evt) => {
+		const field = (evt.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]");
+		const plain = (evt.metaKey || evt.ctrlKey) && !evt.shiftKey && !evt.altKey && evt.key.toLowerCase() === "z";
+		// In a box that is being typed in, Ctrl+Z is that box's own.
+		if (!plain || field || !canUndo(ctx.schema.id)) return;
+		evt.preventDefault();
+		evt.stopPropagation();
+		undoInView(ctx);
+	});
 
 	if (view.wrap === true) table.addClass("nfo-wrap");
 	else if (view.wrap === false) table.addClass("nfo-clip");
@@ -546,17 +559,33 @@ async function deleteSelected(
 	ctx.refresh();
 }
 
+function recordRename(ctx: ViewContext, row: DatabaseRow, path: string): void {
+	recordEdit({
+		schema: ctx.schema.id,
+		label: `the name “${row.name}”`,
+		edits: [{ kind: "title", path, before: row.name }],
+	});
+}
+
 /** Ask for one value, then write it to every selected row. */
 function promptBulkValue(ctx: ViewContext, rows: DatabaseRow[], prop: PropertyDef): void {
 	const apply = (value: unknown): void => {
 		runDetached(`set ${prop.name}`, async () => {
 			let done = 0;
+			const edits: Edit[] = [];
 			try {
 				for (const row of rows) {
+					const before = ctx.store.rawValue(row.path, prop.id);
 					await ctx.store.setValue(ctx.schema, row.path, prop.id, value);
+					edits.push({ kind: "value", path: row.path, property: prop.id, before, after: ctx.store.rawValue(row.path, prop.id) });
 					done++;
 				}
 			} finally {
+				recordEdit({
+					schema: ctx.schema.id,
+					label: `${prop.name} on ${done} ${done === 1 ? "row" : "rows"}`,
+					edits,
+				});
 				// Say how far it got either way: a bulk edit that stops half way
 				// through has still changed real notes, and silence about that
 				// leaves the user with no idea what state they are in.
@@ -632,6 +661,7 @@ function renderTitleCell(
 				.renameRow(row.path, next)
 				.then((result) => {
 					if (!result.ok) new Notice(result.reason);
+					else if (result.path !== row.path) recordRename(ctx, row, result.path);
 					ctx.refresh();
 				})
 				.catch((error: unknown) => {

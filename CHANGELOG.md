@@ -7,6 +7,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Undo for table edits.** An Undo button above the table, Ctrl/Cmd+Z in it, and the
+  command "Undo the last edit made in a database view" take back the last 50 edits
+  to a cell, a row's name, or one property set on several rows. A value that was
+  changed since is left alone and you are told.
+
 - **A week view for the calendar.** Press Week above the calendar, or start a view on
   it with `scale: week`. An entry with a time of day shows it, in time order.
 - **Drag an entry to another day** in the calendar, month or week, to change its date.
