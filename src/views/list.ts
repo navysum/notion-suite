@@ -5,6 +5,7 @@ import { formatValue, isEmpty } from "../db/value";
 import { autoColor, pill, rowIcon } from "../utils/dom";
 import { createInlineRow, renderTemplatePicker } from "./table";
 import { asList } from "../utils/text";
+import { colorItem, markProp } from "./ruleColors";
 
 export function renderList(
 	container: HTMLElement,
@@ -64,7 +65,9 @@ export function renderList(
 			} else {
 				meta.createSpan({ cls: "nfo-list-field", text: formatValue(prop, value) });
 			}
+			markProp(meta, prop.id);
 		}
+		colorItem(ctx.schema, view, row, { item, title, meta, shown: [checkbox?.id] });
 
 		item.addEventListener("contextmenu", (evt) => rowContextMenu(ctx, row.path, evt));
 	}

@@ -30,9 +30,15 @@ export function spliceLines(
  */
 export function setBlockKey(source: string, key: string, value: string): string {
 	const lines = source.split("\n");
-	const pattern = new RegExp(`^\\s*${key}\\s*:`);
+	const pattern = new RegExp(`^${key}\\s*:`);
 	const existing = lines.findIndex((line) => pattern.test(line));
 	if (existing !== -1) {
+		// A value written over several lines goes with its key, or the block stops parsing.
+		let end = existing;
+		for (let i = existing + 1; i < lines.length && /^(\s|-\s|$)/.test(lines[i]); i++) {
+			if (lines[i].trim()) end = i;
+		}
+		lines.splice(existing + 1, end - existing);
 		lines[existing] = `${key}: ${value}`;
 		return lines.join("\n");
 	}

@@ -916,7 +916,7 @@ body.nfo-typography hr {
 }
 
 /* Sits exactly where the title was, so nothing moves when editing starts. */
-.nfo-td:has(> .nfo-title-input) { white-space: nowrap; }
+.nfo-td:has(.nfo-title-input) { white-space: nowrap; }
 
 .nfo-cell-input.nfo-title-input {
 	width: auto;
@@ -2097,3 +2097,164 @@ body.nfo-typography hr {
 .nfo-automation-list {
 	margin: 6px 0 10px;
 }
+
+/* --- Column widths, wrapping, frozen column -------------------------------- */
+
+.nfo-col-resize {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: 7px;
+	cursor: col-resize;
+	touch-action: none;
+}
+
+.nfo-col-resize:hover,
+.nfo-col-resize:focus-visible,
+.nfo-resizing .nfo-col-resize { background: var(--interactive-accent); }
+
+/* A finger needs more than seven pixels. */
+@media (pointer: coarse) {
+	.nfo-col-resize { width: 16px; }
+}
+
+/* Only takes a box of its own when the column is bounded. */
+.nfo-name-box { display: contents; }
+
+.nfo-col-sized .nfo-th-label,
+.nfo-table .nfo-col-sized > .nfo-cell,
+.nfo-table .nfo-col-sized > .nfo-name-box,
+.nfo-table .nfo-col-sized > .nfo-calc-pick {
+	max-width: calc(var(--nfo-col-width) - 16px);
+	overflow: hidden;
+}
+
+/* A chosen width replaces the usual limits, both ways. */
+.nfo-table .nfo-td.nfo-col-sized { max-width: none; }
+.nfo-table .nfo-col-sized.nfo-td-name { min-width: 0; }
+/* Holds the column open when the table is squeezed and would shrink it. */
+.nfo-col-sized .nfo-th-label { width: calc(var(--nfo-col-width) - 16px); }
+
+.nfo-clip .nfo-cell { max-width: 320px; overflow: hidden; flex-wrap: nowrap; }
+.nfo-clip .nfo-cell-select { flex-wrap: nowrap; }
+.nfo-clip .nfo-td-name:not(.nfo-col-sized) > .nfo-name-box { max-width: 320px; }
+.nfo-wrap .nfo-cell { max-width: 320px; }
+
+.nfo-clip .nfo-name-box,
+.nfo-wrap .nfo-name-box,
+.nfo-col-sized > .nfo-name-box {
+	display: flex;
+	align-items: center;
+}
+
+/* Let flex children shrink, so the text inside them can cut off or wrap. */
+.nfo-clip .nfo-cell *,
+.nfo-col-sized > .nfo-cell *,
+.nfo-th-label span,
+.nfo-clip .nfo-row-title,
+.nfo-wrap .nfo-row-title,
+.nfo-col-sized .nfo-row-title { min-width: 0; }
+
+.nfo-clip .nfo-row-title,
+.nfo-clip .nfo-pill,
+.nfo-clip .nfo-cell-readonly > span,
+.nfo-clip .nfo-cell-link,
+.nfo-col-sized .nfo-th-label span:last-child,
+.nfo-col-sized .nfo-row-title,
+.nfo-col-sized .nfo-cell-readonly > span,
+.nfo-col-sized .nfo-cell-link {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.nfo-wrap .nfo-cell-display,
+.nfo-wrap .nfo-row-title,
+.nfo-wrap .nfo-pill,
+.nfo-wrap .nfo-cell-readonly > span,
+.nfo-wrap .nfo-cell-link {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.nfo-freeze .nfo-th-name,
+.nfo-freeze .nfo-td-name,
+.nfo-freeze .nfo-calc-label {
+	position: sticky;
+	left: 0;
+	z-index: 2;
+	/* Solid, so cells sliding underneath do not show through. */
+	background-color: var(--nfo-surface);
+	box-shadow: inset -1px 0 0 var(--nfo-border-strong);
+}
+
+.nfo-table.nfo-freeze .nfo-th-name { z-index: 3; }
+
+.nfo-freeze .nfo-new-row-btn,
+.nfo-freeze .nfo-group-bar {
+	position: sticky;
+	left: 0;
+	width: max-content;
+}
+
+/* --- Colour rules --------------------------------------------------------- */
+
+/* Layered as an image, so whatever is underneath stays solid. */
+.nfo-rule { background-image: linear-gradient(var(--nfo-rule-bg), var(--nfo-rule-bg)); }
+
+.nfo-rule-default { --nfo-rule-bg: var(--nfo-color-default-bg); }
+.nfo-rule-gray    { --nfo-rule-bg: var(--nfo-color-gray-bg); }
+.nfo-rule-brown   { --nfo-rule-bg: var(--nfo-color-brown-bg); }
+.nfo-rule-orange  { --nfo-rule-bg: var(--nfo-color-orange-bg); }
+.nfo-rule-yellow  { --nfo-rule-bg: var(--nfo-color-yellow-bg); }
+.nfo-rule-green   { --nfo-rule-bg: var(--nfo-color-green-bg); }
+.nfo-rule-blue    { --nfo-rule-bg: var(--nfo-color-blue-bg); }
+.nfo-rule-purple  { --nfo-rule-bg: var(--nfo-color-purple-bg); }
+.nfo-rule-pink    { --nfo-rule-bg: var(--nfo-color-pink-bg); }
+.nfo-rule-red     { --nfo-rule-bg: var(--nfo-color-red-bg); }
+
+/* The rule replaces a chip's own select colour instead of mixing with it. */
+.nfo-pill.nfo-rule,
+.nfo-calendar-event.nfo-rule,
+.nfo-timeline-bar.nfo-rule { background-color: var(--nfo-surface); }
+
+.nfo-card-field.nfo-rule,
+.nfo-list-field.nfo-rule { padding: 0 4px; border-radius: 4px; }
+
+/* The row's hover highlight has to be repeated on a cell that paints over it. */
+.nfo-freeze .nfo-tr:hover .nfo-td-name,
+.nfo-freeze .nfo-tr-selected .nfo-td-name {
+	background-image: linear-gradient(var(--nfo-hover), var(--nfo-hover));
+}
+
+.nfo-freeze .nfo-tr:hover .nfo-td-name.nfo-rule,
+.nfo-freeze .nfo-tr-selected .nfo-td-name.nfo-rule {
+	background-image:
+		linear-gradient(var(--nfo-hover), var(--nfo-hover)),
+		linear-gradient(var(--nfo-rule-bg), var(--nfo-rule-bg));
+}
+
+.nfo-rule-note {
+	margin-left: 6px;
+	font-size: 0.8em;
+	font-style: italic;
+	color: var(--nfo-color-fg);
+	opacity: 0.8;
+}
+
+.nfo-rules-item {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--nfo-radius);
+	padding: 8px;
+	margin-bottom: 8px;
+}
+
+.nfo-rules-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-bottom: 6px;
+}
+
+.nfo-rules-button svg { width: 14px; height: 14px; }

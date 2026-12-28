@@ -244,6 +244,32 @@ that day. Arrows move between months.
 **Timeline** — a Gantt-style chart. Each row becomes a bar between a start and an end
 date. Scale it by day, week or month.
 
+### Widths, wrapping, freezing and colour
+
+**Column widths.** Drag the right edge of a column heading, or focus the edge and
+use the arrow keys (`Shift` for bigger steps). Double-click it to go back to the
+natural width. Widths belong to the database, so every table of it shares them.
+
+**Wrap text** and **Freeze first column** are in a table view's **⋯** menu.
+Wrapping on wraps long cells and off cuts them off with an ellipsis; a view you
+have never switched looks as it always did. Freezing keeps the name column in
+place while the table scrolls sideways.
+
+**Colour rules** are in every view's **⋯** menu. Each rule is a condition, a
+colour, and what to colour: the whole row or one property's cell. They are tried
+in order, and the first match wins for the row, and for each cell. Where the
+values a rule reads are not on screen, the condition is written beside the item,
+so colour is never the only sign. A cell rule has nothing to colour in a view
+that does not show that property.
+
+In a block:
+
+```
+colors:
+  - red when Due before today
+  - orange Priority when Priority >= 3 and Status is not Done
+```
+
 <details>
 <summary>The underlying syntax, if you ever want to read or hand-edit it</summary>
 
@@ -279,6 +305,9 @@ group: status
 | `filter` | Which rows to show. See below. | `filter: [Status is not Done]` |
 | `sort` | Row order. | `sort: due asc` |
 | `limit` | Show at most this many rows. | `limit: 10` |
+| `wrap` | Table: `true` wraps long cells, `false` cuts them off. | `wrap: true` |
+| `freeze` | Table: keep the name column in place when scrolling sideways. | `freeze: true` |
+| `colors` | Colour rules, first match wins: `<colour> [property] when <condition>`. Colours are those of select options. | `colors: [red when Due before today]` |
 
 </details>
 

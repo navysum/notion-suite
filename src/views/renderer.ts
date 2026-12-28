@@ -15,6 +15,7 @@ import { formatValue } from "../db/value";
 import { PropertyModal } from "../ui/propertyModal";
 import { addEditButton } from "./blockEdit";
 import { SurfaceState, surfaceState } from "./viewState";
+import { addViewOptions } from "./viewOptions";
 
 /**
  * How many rows a view draws before offering the rest.
@@ -37,6 +38,10 @@ export function renderDatabaseView(
 	ctx: ViewContext,
 	view: ViewConfig
 ): void {
+	// Saving a column width redraws the view; a keyboard user stays on the edge they had.
+	const focused = container.ownerDocument.activeElement;
+	const resizing = container.contains(focused) ? focused?.getAttribute("data-nfo-resize") : null;
+
 	container.empty();
 	container.addClass("nfo-view");
 
@@ -96,6 +101,12 @@ export function renderDatabaseView(
 	}
 
 	if (shown < total) renderMore(container, ctx, state, shown, total);
+
+	if (resizing) {
+		Array.from(container.querySelectorAll<HTMLElement>(".nfo-col-resize"))
+			.find((handle) => handle.getAttribute("data-nfo-resize") === resizing)
+			?.focus();
+	}
 }
 
 /**
@@ -269,6 +280,7 @@ function renderToolbar(
 					runDetached("export that view", () => exportView(ctx, view));
 				})
 		);
+		addViewOptions(menu, ctx, view, activeType);
 		menu.showAtMouseEvent(evt);
 	});
 

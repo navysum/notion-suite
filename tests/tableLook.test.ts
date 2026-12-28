@@ -1,0 +1,521 @@
+/**
+ * How a view looks: column widths, wrapping, the frozen first column and colour
+ * rules -- both their text form in a block and what gets drawn.
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { all, click, host, installDom, texts } from "./dom";
+import { clickMenuItem, currentModal, dismissModal, menuTitles, openMenus, openModals, pressButton } from "obsidian";
+
+installDom();
+
+import { renderDatabaseView } from "../src/views/renderer";
+import { ViewContext } from "../src/views/context";
+import { DatabaseItemView } from "../src/views/databaseView";
+import { parseViewBlock, colorRulesValue } from "../src/views/config";
+import { setBlockKey } from "../src/views/blockEdit";
+import { rowColors } from "../src/views/ruleColors";
+import { ColorRulesModal } from "../src/ui/colorRulesModal";
+import { InsertViewModal } from "../src/ui/modals";
+import { FilterBuilder } from "../src/ui/filterBuilder";
+import { applyFilter } from "../src/db/query";
+import { createInlineRow } from "../src/views/table";
+import { DatabaseStore } from "../src/db/store";
+import { toISODate } from "../src/utils/dates";
+import { ColorRule, DatabaseRow, DatabaseSchema, ViewConfig } from "../src/types";
+
+function day(offset: number): string {
+	const d = new Date();
+	d.setDate(d.getDate() + offset);
+	return toISODate(d);
+}
+
+function makeSchema(): DatabaseSchema {
+	return {
+		id: "db-look",
+		name: "Tasks",
+		folder: "Databases/Tasks",
+		createdAt: 0,
+		views: [],
+		properties: [
+			{
+				id: "status",
+				name: "Status",
+				type: "status",
+				options: [{ name: "Doing", color: "blue" }, { name: "Done", color: "green" }],
+			},
+			{ id: "due", name: "Due", type: "date" },
+			{ id: "note", name: "Note", type: "text" },
+		],
+	};
+}
+
+function row(name: string, values: Record<string, unknown>): DatabaseRow {
+	return { path: `Databases/Tasks/${name}.md`, name, values, file: null as never };
+}
+
+const rows: DatabaseRow[] = [
+	row("late", { status: "Doing", due: day(-1), note: "a, b" }),
+	row("now", { status: "Doing", due: day(0) }),
+	row("finished", { status: "Done", due: day(-5) }),
+];
+
+/** A view in the document, with a store that counts its saves. */
+function mount(view: ViewConfig, options: { schema?: DatabaseSchema; persist?: boolean } = {}) {
+	const schema = options.schema ?? makeSchema();
+	const container = host();
+	document.body.appendChild(container);
+	let saves = 0;
+	const persisted: [string, string][] = [];
+	const ctx = {
+		app: { workspace: {} },
+		store: {
+			rows: () => rows,
+			get: () => schema,
+			getFile: () => null,
+			optionFor: () => undefined,
+			updateDatabase: async (_id: string, mutate: (s: DatabaseSchema) => void) => {
+				mutate(schema);
+				saves++;
+			},
+		} as unknown as DatabaseStore,
+		schema,
+		sourcePath: "Note.md",
+		persistKey: options.persist
+			? (key: string, value: string) => void persisted.push([key, value])
+			: undefined,
+		refresh: () => renderDatabaseView(container, ctx, view),
+	} as unknown as ViewContext;
+	renderDatabaseView(container, ctx, view);
+	openMenus.length = 0;
+	return { container, schema, persisted, saves: () => saves, ctx };
+}
+
+const view = (extra: Partial<ViewConfig> = {}): ViewConfig => ({
+	id: "inline-table",
+	name: "",
+	type: "table",
+	databaseId: "Tasks",
+	...extra,
+});
+
+function pointer(el: Element | Document, kind: string, x: number): void {
+	el.dispatchEvent(new MouseEvent(kind, { bubbles: true, clientX: x, button: 0 }));
+}
+
+function key(el: Element, kind: "keydown" | "keyup", name: string): void {
+	el.dispatchEvent(new KeyboardEvent(kind, { bubbles: true, key: name }));
+}
+
+const handles = (root: Element) => all(root, ".nfo-col-resize");
+const headings = (root: Element) => all(root, "thead th");
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/* ---------------------------------------------------------- column widths */
+
+test("dragging a column edge saves once, on release", async () => {
+	const schema = makeSchema();
+	schema.properties[0].width = 200;
+	const m = mount(view(), { schema });
+	const handle = handles(m.container)[1];
+
+	pointer(handle, "pointerdown", 500);
+	pointer(document, "pointermove", 520);
+	pointer(document, "pointermove", 560);
+	assert.equal(m.saves(), 0, "nothing is saved while dragging");
+	assert.equal(headings(m.container)[1].style.width, "260px", "the column follows the pointer");
+	pointer(document, "pointerup", 560);
+	await flush();
+
+	assert.equal(m.saves(), 1);
+	assert.equal(schema.properties[0].width, 260);
+	// Nothing left listening.
+	pointer(document, "pointermove", 900);
+	pointer(document, "pointerup", 900);
+	await flush();
+	assert.equal(m.saves(), 1);
+});
+
+test("a width stops at a sensible minimum and maximum", async () => {
+	const { container, schema } = mount(view());
+	const handle = handles(container)[1];
+	pointer(handle, "pointerdown", 500);
+	pointer(document, "pointermove", -5000);
+	pointer(document, "pointerup", -5000);
+	await flush();
+	assert.equal(schema.properties[0].width, 80);
+});
+
+test("a cancelled drag saves nothing", async () => {
+	const { container, saves } = mount(view());
+	pointer(handles(container)[1], "pointerdown", 500);
+	pointer(document, "pointermove", 600);
+	pointer(document, "pointercancel", 600);
+	await flush();
+	assert.equal(saves(), 0);
+});
+
+test("the edge neither opens the column menu nor starts a column drag", async () => {
+	const { container } = mount(view());
+	const handle = handles(container)[1];
+	click(handle);
+	assert.equal(openMenus.length, 0);
+
+	// Released over the heading rather than the edge: the browser then clicks the heading.
+	pointer(handle, "pointerdown", 500);
+	pointer(document, "pointermove", 100);
+	pointer(document, "pointerup", 100);
+	click(headings(container)[1]);
+	assert.equal(openMenus.length, 0, "the click ending a resize is not a heading click");
+	await flush();
+
+	const drag = new Event("dragstart", { bubbles: true, cancelable: true });
+	handle.dispatchEvent(drag);
+	assert.ok(drag.defaultPrevented);
+});
+
+test("a double-click on the edge clears the width", async () => {
+	const schema = makeSchema();
+	schema.properties[0].width = 300;
+	const { container } = mount(view(), { schema });
+	handles(container)[1].dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+	await flush();
+	assert.equal(schema.properties[0].width, undefined);
+});
+
+test("arrow keys resize, save on release of the key, and keep focus", async () => {
+	const schema = makeSchema();
+	schema.properties[0].width = 200;
+	const m = mount(view(), { schema });
+	const handle = handles(m.container)[1];
+	assert.equal(handle.getAttribute("tabindex"), "0");
+	assert.equal(handle.getAttribute("role"), "separator");
+	handle.focus();
+
+	key(handle, "keydown", "ArrowRight");
+	key(handle, "keydown", "ArrowRight");
+	assert.equal(m.saves(), 0, "a held key does not save on every repeat");
+	key(handle, "keyup", "ArrowRight");
+	await flush();
+
+	assert.equal(m.saves(), 1);
+	assert.equal(schema.properties[0].width, 220);
+	m.ctx.refresh();
+	assert.equal(document.activeElement, handles(m.container)[1]);
+});
+
+test("the name column resizes too, and its width lives on the database", async () => {
+	const schema = makeSchema();
+	schema.nameWidth = 200;
+	const { container } = mount(view(), { schema });
+	const handle = handles(container)[0];
+	pointer(handle, "pointerdown", 500);
+	pointer(document, "pointermove", 620);
+	pointer(document, "pointerup", 620);
+	await flush();
+	assert.equal(schema.nameWidth, 320);
+	const again = mount(view(), { schema }).container;
+	assert.equal(headings(again)[0].style.width, "320px");
+	assert.ok(all(again, "tbody .nfo-td-name")[0].classList.contains("nfo-col-sized"));
+});
+
+test("a negative, absurd or non-numeric stored width cannot break the table", () => {
+	for (const [stored, drawn] of [[-40, ""], [999999, "1000px"], [NaN, ""], [3, "80px"]] as const) {
+		const schema = makeSchema();
+		schema.properties[0].width = stored;
+		const { container } = mount(view(), { schema });
+		assert.equal(headings(container)[1].style.width, drawn, `width ${stored}`);
+	}
+});
+
+/* -------------------------------------------------------- wrap and freeze */
+
+test("wrap and freeze are parsed, and left unset when absent or odd", () => {
+	const plain = parseViewBlock("database: Tasks").config!;
+	assert.equal(plain.wrap, undefined);
+	assert.equal(plain.freeze, undefined);
+	assert.equal(parseViewBlock("database: Tasks\nwrap: sideways").config!.wrap, undefined);
+	const set = parseViewBlock("database: Tasks\nwrap: false\nfreeze: true").config!;
+	assert.equal(set.wrap, false);
+	assert.equal(set.freeze, true);
+});
+
+test("the table draws wrap, cut-off and freeze, and nothing new by default", () => {
+	const table = (extra: Partial<ViewConfig>) => mount(view(extra)).container.querySelector(".nfo-table")!;
+	assert.equal(table({}).className, "nfo-table");
+	assert.ok(table({ wrap: true }).classList.contains("nfo-wrap"));
+	assert.ok(table({ wrap: false }).classList.contains("nfo-clip"));
+	assert.ok(table({ freeze: true }).classList.contains("nfo-freeze"));
+});
+
+function openMore(container: HTMLElement): void {
+	click(container.querySelector('[aria-label="More"]'));
+}
+
+test("wrap and freeze can be switched from the view's menu, and are written to the block", () => {
+	const config = view();
+	const m = mount(config, { persist: true });
+	openMore(m.container);
+	clickMenuItem("Wrap text");
+	openMore(m.container);
+	clickMenuItem("Freeze first column");
+	openMore(m.container);
+	clickMenuItem("Wrap text");
+	assert.deepEqual(m.persisted, [["wrap", "true"], ["freeze", "true"], ["wrap", "false"]]);
+	assert.equal(config.wrap, false);
+});
+
+test("a saved view keeps the switch on the database", async () => {
+	const schema = makeSchema();
+	const saved = view({ id: "view-1", name: "Mine" });
+	schema.views = [saved];
+	const m = mount(saved, { schema });
+	openMore(m.container);
+	clickMenuItem("Freeze first column");
+	await flush();
+	assert.equal(m.saves(), 1);
+	assert.equal(schema.views[0].freeze, true);
+});
+
+test("a full-page database keeps the switch for as long as the tab is open", () => {
+	const schema = makeSchema();
+	const plugin = {
+		store: { get: () => schema, rows: () => rows, optionFor: () => undefined, getFile: () => null },
+		settings: { sidePeek: true },
+	};
+	const page = new DatabaseItemView(null as never, plugin as never) as unknown as {
+		contentEl: HTMLElement;
+		app: unknown;
+		databaseId: string;
+		render: () => void;
+	};
+	page.contentEl = host();
+	page.app = { workspace: {} };
+	page.databaseId = schema.id;
+	page.render();
+	openMore(page.contentEl);
+	clickMenuItem("Freeze first column");
+	assert.ok(page.contentEl.querySelector(".nfo-table.nfo-freeze"));
+});
+
+test("replacing a key replaces its whole value, list lines and all", () => {
+	const body = "database: Tasks\ncolors:\n  - red when Due before today\n\n  - blue when Note is x\nview: table";
+	assert.equal(setBlockKey(body, "colors", "[]"), "database: Tasks\ncolors: []\nview: table");
+});
+
+/* ----------------------------------------------------------- colour rules */
+
+const rule = (line: string): ColorRule =>
+	parseViewBlock(`database: Tasks\ncolors:\n  - ${line}`).config!.colorRules![0];
+
+const rulesOf = (...lines: string[]): ColorRule[] => lines.map(rule);
+
+test("a rule's text form says colour, target and condition", () => {
+	assert.deepEqual(rule("red when Due before today"), {
+		color: "red",
+		filter: { conjunction: "and", rules: [{ property: "Due", operator: "before", value: "today" }] },
+	});
+	assert.equal(rule("green Status when Status is Done").property, "Status");
+	assert.equal(rule("Blue Due when Note contains now when then").property, "Due");
+	assert.equal(rule("blue when Note contains now when then").property, undefined);
+});
+
+test("malformed rules are dropped and the rest of the view still reads", () => {
+	const block = parseViewBlock(
+		"database: Tasks\ncolors:\n  - mauve when Status is Done\n  - red\n  - red when banana\n  - red when Status is Done"
+	);
+	assert.equal(block.config!.colorRules!.length, 1);
+	assert.equal(parseViewBlock("database: Tasks\ncolors: 7").config!.colorRules, undefined);
+	assert.equal(parseViewBlock("database: Tasks").config!.colorRules, undefined);
+});
+
+test("rules survive the trip to a block and back", () => {
+	const rules: ColorRule[] = [
+		{ color: "red", filter: { conjunction: "and", rules: [
+			{ property: "Due", operator: "before", value: "today" },
+			{ property: "Status", operator: "is_not", value: "Done" },
+		] } },
+		{ color: "blue", property: "Note", filter: { conjunction: "or", rules: [
+			{ property: "Note", operator: "is", value: "a, b" },
+			{ conjunction: "and", rules: [
+				{ property: "Status", operator: "is", value: "Done" },
+				{ property: "Due", operator: "is_not_empty" },
+			] },
+		] } },
+	];
+	const value = colorRulesValue(rules);
+	assert.match(value, /before today/, "the date stays relative");
+	const back = parseViewBlock(setBlockKey("database: Tasks", "colors", value)).config!.colorRules!;
+	assert.equal(back.length, 2);
+	assert.deepEqual(back.map((r) => [r.color, r.property]), [["red", undefined], ["blue", "Note"]]);
+	const schema = makeSchema();
+	for (let i = 0; i < rules.length; i++) {
+		assert.deepEqual(applyFilter(schema, rows, back[i].filter), applyFilter(schema, rows, rules[i].filter));
+	}
+});
+
+test("relative dates and 'is not' pick the right rows", () => {
+	const names = (line: string) => applyFilter(makeSchema(), rows, rule(`red when ${line}`).filter).map((r) => r.name);
+	assert.deepEqual(names("Due before today"), ["late", "finished"]);
+	assert.deepEqual(names("Due is today"), ["now"]);
+	assert.deepEqual(names("Due is not today"), ["late", "finished"]);
+	assert.deepEqual(names("Status is not done"), ["late", "now"]);
+	// A text property holding the word is still text.
+	assert.deepEqual(names("Note is today"), []);
+});
+
+test("first match wins, an unknown property matches nothing, and junk is ignored", () => {
+	const config = view({
+		colorRules: [
+			...rulesOf("purple when Nonsense is x", "red Nonsense when Status is Done", "orange when Due before today", "gray when Status is not Done"),
+			{ color: "puce" as never, filter: { conjunction: "and", rules: [] } },
+			null as never,
+		],
+	});
+	const colours = rows.map((r) => rowColors(makeSchema(), config, r).row?.color);
+	assert.deepEqual(colours, ["orange", "gray", "orange"]);
+});
+
+const painted = (el: Element | undefined | null) =>
+	[...(el?.classList ?? [])].find((c) => c.startsWith("nfo-rule-"))?.slice("nfo-rule-".length);
+
+test("a table colours whole rows and single cells", () => {
+	const { container } = mount(
+		view({ colorRules: rulesOf("red Due when Due before today", "blue when Status is Doing") })
+	);
+	const [late, , finished] = all(container, "tbody tr.nfo-tr");
+	assert.deepEqual([...late.children].map(painted), ["blue", "blue", "red", "blue", "blue"]);
+	assert.deepEqual([...finished.children].map(painted), [undefined, undefined, "red", undefined, undefined]);
+	assert.equal(late.querySelector(".nfo-rule-note"), null, "the columns already say why");
+});
+
+test("a rule about a hidden property says so in words", () => {
+	const { container } = mount(
+		view({ hiddenProperties: ["status"], colorRules: rulesOf("blue when Status is Done") })
+	);
+	assert.deepEqual(texts(container, ".nfo-rule-note"), ["Status is Done"]);
+});
+
+for (const [type, selector] of [
+	["board", ".nfo-card"],
+	["gallery", ".nfo-gallery-card:not(.nfo-gallery-add)"],
+	["list", ".nfo-list-item"],
+	["calendar", ".nfo-calendar-event"],
+	["timeline", ".nfo-timeline-bar"],
+] as const) {
+	test(`the ${type} view applies the rules`, () => {
+		const { container } = mount(
+			view({ type, groupBy: type === "board" ? "status" : undefined, dateProperty: "due",
+				colorRules: rulesOf("red when Note is a, b") })
+		);
+		const coloured = all(container, selector).filter((el) => painted(el) === "red");
+		assert.equal(coloured.length, 1, `${type}: exactly the matching row`);
+		assert.match(coloured[0].textContent ?? "", /late/);
+	});
+}
+
+test("a card colours the one property a cell rule names, and explains unseen ones", () => {
+	const { container } = mount(
+		view({ type: "list", hiddenProperties: ["note"], colorRules: rulesOf("red Due when Note is a, b") })
+	);
+	const item = all(container, ".nfo-list-item")[0];
+	assert.equal(painted(item), undefined);
+	assert.equal(painted(item.querySelector('[data-nfo-prop="due"]')), "red");
+	assert.deepEqual(texts(item, ".nfo-rule-note"), ["Note is a, b"]);
+});
+
+/* ------------------------------------------------------- the rules dialog */
+
+function openRules(initial: ColorRule[]) {
+	let saved: ColorRule[] | null = null;
+	openModals.length = 0;
+	new ColorRulesModal({} as never, makeSchema(), initial, (next) => (saved = next)).open();
+	const body = (currentModal() as unknown as { contentEl: HTMLElement }).contentEl;
+	return { body, saved: () => saved as ColorRule[] | null };
+}
+
+function pick(el: Element | null, value: string): void {
+	(el as HTMLSelectElement).value = value;
+	el!.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+test("rules are added, targeted, coloured, reordered and removed in the dialog", () => {
+	const { body, saved } = openRules(rulesOf("red when Status is Done"));
+	click(body.querySelector(".nfo-rules-add"));
+	const second = all(body, ".nfo-rules-item")[1];
+	pick(second.querySelector(".nfo-rules-color"), "green");
+	pick(second.querySelector(".nfo-rules-target"), "Due");
+	click(all(body, '[aria-label="Move rule up"]')[1]);
+	pressButton("Save");
+	assert.deepEqual(saved()!.map((r) => [r.color, r.property]), [["green", "Due"], ["red", undefined]]);
+
+	const again = openRules(saved()!);
+	click(all(again.body, '[aria-label="Remove rule"]')[0]);
+	pressButton("Save");
+	assert.deepEqual(again.saved()!.map((r) => r.color), ["red"]);
+});
+
+test("dismissing the rules dialog changes nothing", () => {
+	const initial = rulesOf("red when Status is Done");
+	const { body, saved } = openRules(initial);
+	pick(body.querySelector(".nfo-rules-color"), "blue");
+	dismissModal();
+	assert.equal(saved(), null);
+	assert.equal(initial[0].color, "red");
+});
+
+test("the view's menu opens the rules dialog and writes the result", () => {
+	const config = view({ type: "board", groupBy: "status" });
+	const m = mount(config, { persist: true });
+	openModals.length = 0;
+	openMore(m.container);
+	assert.ok(!menuTitles().includes("Wrap text"), "wrapping is a table setting");
+	clickMenuItem("Colour rules…");
+	const body = (currentModal() as unknown as { contentEl: HTMLElement }).contentEl;
+	click(body.querySelector(".nfo-rules-add"));
+	pressButton("Save");
+	assert.equal(m.persisted[0][0], "colors");
+	assert.equal(config.colorRules!.length, 1);
+});
+
+test("saving view settings keeps wrap, freeze and the rules", () => {
+	const schema = makeSchema();
+	const config = view({ wrap: false, freeze: true, colorRules: rulesOf("red when Due before today") });
+	let block = "";
+	openModals.length = 0;
+	const store = { all: () => [schema], get: () => schema } as unknown as DatabaseStore;
+	new InsertViewModal({} as never, store, (next) => (block = next), config).open();
+	pressButton("Save");
+	const back = parseViewBlock(block.replace(/```(notion-db)?/g, "").trim()).config!;
+	assert.equal(back.wrap, false);
+	assert.equal(back.freeze, true);
+	assert.deepEqual(back.colorRules, config.colorRules);
+});
+
+/* ------------------------------------------------- "today" in the builder */
+
+test("the filter builder can say 'before today'", () => {
+	let text = "";
+	const el = host();
+	new FilterBuilder(el, makeSchema(), "Due before 2026-01-01", (next) => (text = next));
+	pick(el.querySelector(".nfo-filter-when"), "today");
+	assert.equal(text, "Due before today");
+	assert.equal(el.querySelector('input[type="date"]'), null);
+});
+
+test("a new row under 'Due is today' gets today's date, not the word", async () => {
+	let seeded: Record<string, unknown> = {};
+	const ctx = {
+		schema: makeSchema(),
+		store: {
+			createRow: async (_s: unknown, _n: string, seed: Record<string, unknown>) => {
+				seeded = seed;
+				return null;
+			},
+		},
+		refresh: () => undefined,
+	} as unknown as ViewContext;
+	await createInlineRow(ctx, view({ filter: rule("red when Due is today").filter }));
+	assert.equal(seeded.due, day(0));
+});

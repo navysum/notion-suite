@@ -320,6 +320,19 @@ export interface ViewConfig {
 	limitMode?: "soft" | "ask" | "strict";
 	/** Board: bucket a date grouping into overdue/today/this week/later. */
 	dateBuckets?: boolean;
+	/** Table: true wraps long cells, false cuts them off. Unset leaves them be. */
+	wrap?: boolean;
+	/** Table: keep the name column in place when scrolling sideways. */
+	freeze?: boolean;
+	/** Conditional colouring, in order of precedence. */
+	colorRules?: ColorRule[];
+}
+
+export interface ColorRule {
+	color: OptionColor;
+	filter: FilterGroup;
+	/** Property id or name whose cell is coloured. Unset colours the whole row. */
+	property?: string;
 }
 
 /**
@@ -355,6 +368,8 @@ export interface DatabaseSchema {
 	icon?: string;
 	description?: string;
 	properties: PropertyDef[];
+	/** Width of the name column, which has no PropertyDef to carry one. */
+	nameWidth?: number;
 	views: ViewConfig[];
 	/** Frontmatter applied to every newly created row. */
 	defaultTemplate?: Record<string, unknown>;
