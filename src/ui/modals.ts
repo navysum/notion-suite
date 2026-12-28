@@ -1,3 +1,5 @@
+import { FormEditorModal } from "./formEditorModal";
+import { formQuestions } from "../views/form";
 import {
 	App,
 	ButtonComponent,
@@ -13,6 +15,7 @@ import {
 	ChartKind,
 	Aggregation,
 	ViewType,
+	FormQuestion,
 	ChartConfig,
 	ViewConfig,
 	RowTemplate,
@@ -200,7 +203,7 @@ export class NewDatabaseModal extends Modal {
 	}
 }
 
-const VIEW_TYPES: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline"];
+const VIEW_TYPES: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline", "form"];
 
 /** Build a ```notion-db block for an existing database. */
 export class InsertViewModal extends Modal {
@@ -219,6 +222,8 @@ export class InsertViewModal extends Modal {
 	private timelineScale = "";
 	private cardSize = "";
 	private limit = "";
+	private description = "";
+	private questions?: FormQuestion[];
 	private readonly isEdit: boolean;
 
 	constructor(
@@ -251,6 +256,8 @@ export class InsertViewModal extends Modal {
 		this.timelineScale = config.timelineScale ?? "";
 		this.cardSize = config.cardSize ?? "";
 		this.limit = config.pageSize ? String(config.pageSize) : "";
+		this.description = config.description ?? "";
+		this.questions = config.questions;
 	}
 
 	onOpen(): void {
@@ -281,6 +288,7 @@ export class InsertViewModal extends Modal {
 					this.schema = this.store.get(value) ?? null;
 					this.groupBy = "";
 					this.dateProperty = "";
+					this.questions = undefined;
 					rebuild();
 				});
 			});
@@ -315,6 +323,31 @@ export class InsertViewModal extends Modal {
 				this.renderOptions(parent);
 			});
 		});
+
+		if (this.viewType === "form") {
+			new Setting(parent)
+				.setName("Form")
+				.setDesc("Its title, description and questions.")
+				.addButton((button) =>
+					button.setButtonText("Edit form…").onClick(() => {
+						new FormEditorModal(
+							this.app,
+							schema,
+							{
+								title: this.title,
+								description: this.description,
+								questions: formQuestions(schema, this.questions),
+							},
+							(settings) => {
+								this.title = settings.title;
+								this.description = settings.description;
+								this.questions = settings.questions;
+							}
+						).open();
+					})
+				);
+			return;
+		}
 
 		if (this.viewType === "board") {
 			const groupable = schema.properties.filter((p) =>
@@ -507,7 +540,12 @@ export class InsertViewModal extends Modal {
 			.filter(Boolean);
 		if (properties.length > 0) lines.push(`properties: [${properties.join(", ")}]`);
 		if (this.limit) lines.push(`limit: ${this.limit}`);
-		if (this.title.trim()) lines.push(`title: ${this.title.trim()}`);
+		// Written whatever the view, so switching away and back loses nothing.
+		if (this.description) lines.push(`description: ${JSON.stringify(this.description)}`);
+		if (this.questions) lines.push(`questions: ${JSON.stringify(this.questions)}`);
+		const title = this.title.trim();
+		// A form's title is free text, which bare YAML would not survive.
+		if (title) lines.push(`title: ${this.viewType === "form" ? JSON.stringify(title) : title}`);
 
 		return `${fence("notion-db", lines.join("\n"))}\n`;
 	}

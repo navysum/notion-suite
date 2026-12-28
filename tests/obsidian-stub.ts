@@ -66,6 +66,15 @@ export function parseYaml(source: string): unknown {
 			currentKey = key;
 			continue;
 		}
+		// JSON is YAML too, and it is how lists of maps are written on one line.
+		if (/^[[{"]/.test(value)) {
+			try {
+				root[key] = JSON.parse(value) as unknown;
+				continue;
+			} catch {
+				/* a plain flow list, read below */
+			}
+		}
 		if (value.startsWith("[") && value.endsWith("]")) {
 			root[key] = value
 				.slice(1, -1)

@@ -16,6 +16,10 @@ export interface ViewContext {
 	requestEdit?: () => void;
 	/** Persist a single setting back into the block's source. */
 	persistKey?: (key: string, value: string) => void;
+	/** Persist several settings in one write to the block. */
+	persistKeys?: (entries: [string, string][]) => void;
+	/** Set while filling in a form: a picked value goes here, not into a note. */
+	draft?: (propertyId: string, value: unknown) => void;
 	/** Ask the view to start editing this row's title on the next render. */
 	requestTitleFocus?: (path: string) => void;
 	/** Read and clear that request. Called once per render by the table. */

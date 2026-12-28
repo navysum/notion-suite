@@ -33,7 +33,15 @@ export function setBlockKey(source: string, key: string, value: string): string 
 	const pattern = new RegExp(`^\\s*${key}\\s*:`);
 	const existing = lines.findIndex((line) => pattern.test(line));
 	if (existing !== -1) {
-		lines[existing] = `${key}: ${value}`;
+		// A list or map written over several lines belongs to the key being replaced.
+		const indent = lines[existing].search(/\S/);
+		let end = existing + 1;
+		while (end < lines.length) {
+			const at = lines[end].search(/\S/);
+			if (at > indent || (at === indent && /^\s*-(\s|$)/.test(lines[end]))) end++;
+			else break;
+		}
+		lines.splice(existing, end - existing, `${key}: ${value}`);
 		return lines.join("\n");
 	}
 	// Put it just under `database:` so the block keeps reading top-down.

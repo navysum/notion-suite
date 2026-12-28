@@ -207,6 +207,13 @@ export default class NotionForObsidian extends Plugin {
 						setBlockKey(body, key, value)
 					);
 				},
+				persistKeys: (entries) => {
+					runDetached("save those settings", () =>
+						updateBlockBody(this.app, ctx, el, "notion-db", (body) =>
+							entries.reduce((text, [key, value]) => setBlockKey(text, key, value), body)
+						)
+					);
+				},
 			};
 			renderDatabaseView(el, viewCtx, config);
 		});

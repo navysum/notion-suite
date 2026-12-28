@@ -57,6 +57,20 @@ export interface SurfaceState {
 	shown?: number;
 	/** The search term `shown` was last reset for. */
 	shownFor?: string;
+	/** What has been typed into a form and not yet sent. */
+	form?: FormDraft;
+}
+
+export interface FormDraft {
+	/** Which database's form this is, so another never inherits the answers. */
+	key: string;
+	values: Record<string, unknown>;
+	name: string;
+	/** A send is under way. */
+	busy: boolean;
+	/** The name of the row just made. */
+	added?: string;
+	error?: string;
 }
 
 function blank(): SurfaceState {

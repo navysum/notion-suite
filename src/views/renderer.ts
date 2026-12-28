@@ -11,6 +11,7 @@ import { renderGallery } from "./gallery";
 import { renderList } from "./list";
 import { renderCalendar } from "./calendar";
 import { renderTimeline } from "./timeline";
+import { renderForm } from "./form";
 import { formatValue } from "../db/value";
 import { PropertyModal } from "../ui/propertyModal";
 import { addEditButton } from "./blockEdit";
@@ -37,6 +38,10 @@ export function renderDatabaseView(
 	ctx: ViewContext,
 	view: ViewConfig
 ): void {
+	// A form is redrawn under the reader's hands; note which answer had them.
+	const active = container.ownerDocument.activeElement;
+	const focused = container.contains(active) ? (active?.getAttribute("data-form-key") ?? null) : null;
+
 	container.empty();
 	container.addClass("nfo-view");
 
@@ -45,6 +50,7 @@ export function renderDatabaseView(
 	// has an element to key state on. See viewState.ts.
 	const state = surfaceState(container);
 	const activeType = state.viewType ?? view.type;
+	container.toggleClass("nfo-is-form", activeType === "form");
 
 	// A freshly created row asks to be renamed; the table consumes this once.
 	ctx.requestTitleFocus = (path: string) => {
@@ -91,11 +97,14 @@ export function renderDatabaseView(
 		case "timeline":
 			renderTimeline(bodyEl, ctx, view, rows, properties, state);
 			break;
+		case "form":
+			renderForm(bodyEl, ctx, view, state, focused);
+			break;
 		default:
 			renderTable(bodyEl, ctx, view, rows, properties);
 	}
 
-	if (shown < total) renderMore(container, ctx, state, shown, total);
+	if (shown < total && activeType !== "form") renderMore(container, ctx, state, shown, total);
 }
 
 /**
@@ -221,6 +230,7 @@ function renderToolbar(
 			"list",
 			"calendar",
 			"timeline",
+			"form",
 		] as ViewType[]) {
 			menu.addItem((item) =>
 				item
@@ -363,6 +373,8 @@ export function viewIcon(type: ViewType): string {
 			return "calendar";
 		case "timeline":
 			return "gantt-chart";
+		case "form":
+			return "clipboard-list";
 		default:
 			return "table";
 	}

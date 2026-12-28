@@ -272,7 +272,16 @@ export interface SortRule {
 	direction: "asc" | "desc";
 }
 
-export type ViewType = "table" | "board" | "gallery" | "list" | "calendar" | "timeline";
+export type ViewType = "table" | "board" | "gallery" | "list" | "calendar" | "timeline" | "form";
+
+/** One thing a form asks. `property` is a property id, or `name` for the title. */
+export interface FormQuestion {
+	property: string;
+	/** The question as put to the reader. Defaults to the property's name. */
+	label?: string;
+	help?: string;
+	required?: boolean;
+}
 
 /**
  * The three stages a status property's options are bucketed into.
@@ -326,6 +335,10 @@ export interface ViewConfig {
 	limitMode?: "soft" | "ask" | "strict";
 	/** Board: bucket a date grouping into overdue/today/this week/later. */
 	dateBuckets?: boolean;
+	/** Form: the text under the title. */
+	description?: string;
+	/** Form: what to ask, in order. Absent asks for everything that can be answered. */
+	questions?: FormQuestion[];
 }
 
 /**

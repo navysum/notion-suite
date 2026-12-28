@@ -1,7 +1,7 @@
 # Notion Suite
 
 Bring the parts of Notion you actually miss into Obsidian: the `/` menu, databases,
-table / board / gallery / list / calendar / timeline views, inline property editing,
+table / board / gallery / list / calendar / timeline / form views, inline property editing,
 sub-items, relations, rollups, and charts built from your own data.
 
 Everything stays plain markdown. There is no lock-in, no sync service, and no
@@ -216,7 +216,7 @@ Switching view type is even quicker: click the view-type button in the toolbar
 (**Table**, **Board**, …) and pick another. That choice is saved into the note,
 so it sticks — it isn't just a preview.
 
-### The six views
+### The seven views
 
 **Table** — a spreadsheet. Click any cell to edit it. Click a column header to sort,
 hide it, or set a **footer calculation** (sum, average, percent checked…). Rows with
@@ -244,6 +244,13 @@ that day. Arrows move between months.
 **Timeline** — a Gantt-style chart. Each row becomes a bar between a start and an end
 date. Scale it by day, week or month.
 
+**Form** — questions instead of rows. A title, an optional description and one
+question per property; **Submit** creates a row (with the default row template
+filling what was left blank) and offers another. A send that fails keeps what was
+typed. Press **Edit form** to pick the questions, their order, wording, help text
+and which are required. Rollups, formulas, unique IDs, created/updated times and
+buttons cannot be asked.
+
 <details>
 <summary>The underlying syntax, if you ever want to read or hand-edit it</summary>
 
@@ -260,8 +267,10 @@ group: status
 | Key | What it does | Example |
 | --- | --- | --- |
 | `database` | Which database to show. Required. | `database: Tasks` |
-| `view` | `table`, `board`, `gallery`, `list`, `calendar` or `timeline`. Defaults to `table`. | `view: board` |
+| `view` | `table`, `board`, `gallery`, `list`, `calendar`, `timeline` or `form`. Defaults to `table`. | `view: board` |
 | `title` | A heading for this view. | `title: This week` |
+| `description` | Form: the text under the title. | `description: "One per bug."` |
+| `questions` | Form: what to ask, in order — property names (`name` is the title), or maps with `label`, `help` and `required`. Left out, everything is asked. | `questions: [name, due]` |
 | `group` | Board columns. Needs a select, status, multi-select or checkbox property. | `group: status` |
 | `subgroup` | A second grouping that splits each board column. | `subgroup: priority` |
 | `collapsed` | Board columns that start folded. | `collapsed: [Done]` |

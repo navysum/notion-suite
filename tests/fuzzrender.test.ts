@@ -52,7 +52,7 @@ const NASTY = [
 ];
 const pick = <T,>(r: () => number, xs: T[]): T => xs[Math.floor(r() * xs.length) % xs.length];
 
-const VIEWS: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline"];
+const VIEWS: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline", "form"];
 
 function schemaFor(r: () => number): DatabaseSchema {
 	const properties: PropertyDef[] = PROPERTY_TYPES.map((type, i) => ({

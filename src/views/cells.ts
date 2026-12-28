@@ -78,6 +78,10 @@ export function renderCell(
 }
 
 function commit(ctx: ViewContext, row: DatabaseRow, prop: PropertyDef, value: unknown): void {
+	if (ctx.draft) {
+		ctx.draft(prop.id, value);
+		return;
+	}
 	runWrite(
 		ctx,
 		`set ${prop.name}`,

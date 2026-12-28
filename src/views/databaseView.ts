@@ -138,7 +138,9 @@ export class DatabaseItemView extends ItemView {
 		// A saved view brings its own filter, sort and hidden properties. Falling
 		// back to a bare config rather than to nothing means a saved view that
 		// has since been deleted still opens the database.
-		const saved = this.viewId ? schema.views.find((v) => v.id === this.viewId) : undefined;
+		// A form edited on this page is saved under the page's own view id.
+		const wanted = this.viewId ?? (this.viewType === "form" ? `page-${schema.id}` : undefined);
+		const saved = wanted ? schema.views.find((v) => v.id === wanted) : undefined;
 		const view: ViewConfig = saved ?? {
 			id: `page-${schema.id}`,
 			name: "",
@@ -170,7 +172,7 @@ export class DatabaseItemView extends ItemView {
 		}
 
 		const tabs = header.createDiv({ cls: "nfo-page-tabs" });
-		const types: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline"];
+		const types: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline", "form"];
 		for (const type of types) {
 			const tab = tabs.createDiv({ cls: "nfo-page-tab" });
 			if (type === this.viewType) tab.addClass("is-active");
@@ -226,7 +228,7 @@ export function databaseContextMenu(
 	schema: DatabaseSchema
 ): void {
 	const menu = new Menu();
-	const types: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline"];
+	const types: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline", "form"];
 	for (const type of types) {
 		menu.addItem((item) =>
 			item

@@ -2125,3 +2125,78 @@ body.nfo-typography hr {
 	min-width: 0;
 	flex: 1;
 }
+
+/* The form view and its editor. */
+.nfo-is-form .nfo-search,
+.nfo-is-form .nfo-db-count {
+	display: none;
+}
+
+.nfo-form {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	max-width: 40rem;
+}
+
+.nfo-form-head,
+.nfo-form-q-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.nfo-form-title {
+	flex: 1;
+	font-size: var(--h2-size);
+	font-weight: var(--bold-weight);
+}
+
+.nfo-form-description,
+.nfo-form-help {
+	color: var(--text-muted);
+	white-space: pre-wrap;
+}
+
+.nfo-form-field,
+.nfo-form-q,
+.nfo-form-questions {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.nfo-form-questions {
+	gap: 12px;
+	margin: 12px 0;
+}
+
+.nfo-form-q-head label:first-child {
+	flex: 1;
+}
+
+.nfo-form-title-input,
+.nfo-form-desc-input {
+	width: 100%;
+	margin-bottom: 8px;
+}
+
+.nfo-form-mark {
+	color: var(--text-muted);
+}
+
+.nfo-form-control .nfo-cell > .nfo-cell-select {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	padding: 4px 8px;
+}
+
+.nfo-form-error {
+	color: var(--text-error);
+}
+
+.nfo-form-submit,
+.nfo-form-again {
+	align-self: flex-start;
+}
