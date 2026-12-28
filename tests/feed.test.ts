@@ -291,6 +291,20 @@ test("a tag whose end is hard to find is not taken for a harmless one", async ()
 	assert.equal((await drawn(harmless)).raw, harmless);
 });
 
+/** Obsidian 1.16.2 keeps `%%` text inside a tag; this is only in case that changes. */
+test("a tag with %% in it is shown as text whatever the rest of the note holds", async () => {
+	for (const tag of [
+		'<img src="/%%a%%/x.example/p.png">',
+		'<img sr%%a%%c="https://x.example/p.png">',
+	]) {
+		const { raw, seen } = await drawn(tag);
+		assert.doesNotMatch(raw, /<img/, tag);
+		assert.equal(seen, tag);
+	}
+	const away = "a %%note%% to myself and <b>bold</b> <div class='a'>x</div>";
+	assert.equal((await drawn(away)).raw, away);
+});
+
 test("what is stored in the vault, links and code samples are left as written", async () => {
 	const local = [
 		'![a](Pics/a%20(1).png "t") ![b](<a b.jpg>) ![c](data:image/png;base64,AA//BB) ![[p.png]]',

@@ -62,6 +62,8 @@ export function withoutRemote(markdown: string): string {
 	const html = markdown.replace(
 		/<(?=([a-z][^\s/>]*)((?:"[^"]*"|'[^']*'|[^>])*))/gi,
 		(mark: string, name: string, attributes: string, at: number, whole: string) => {
+			// Should Obsidian ever drop `%%` text from inside a tag, what it reads is not what is seen here.
+			if (name.includes("%%") || attributes.includes("%%")) return mark + BREAK;
 			const tag = name.toLowerCase();
 			const inside = tag === "style" ? whole.slice(at).split(/<\/style/i)[0] : attributes;
 			if (tagLoads(tag, inside)) return mark + BREAK;

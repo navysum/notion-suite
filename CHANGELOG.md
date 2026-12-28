@@ -26,6 +26,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   with unusual HTML in it, such as a tag split over two lines of a quote or one with
   a stray quote mark, got past the setting "Load covers from the web". A tag that
   cannot be read with certainty is now shown as text if the note holds a web address.
+  A tag with `%%` inside it is always shown as text.
 
 ## 1.10.0
 
