@@ -212,6 +212,7 @@ export class InsertViewModal extends Modal {
 	private title = "";
 	private properties = "";
 	private coverProperty = "";
+	private locationProperty = "";
 	private timelineStart = "";
 	private timelineEnd = "";
 	private timelineScale = "";
@@ -244,6 +245,7 @@ export class InsertViewModal extends Modal {
 		this.title = config.name ?? "";
 		this.properties = (config.visibleProperties ?? []).join(", ");
 		this.coverProperty = config.coverProperty ?? "";
+		this.locationProperty = config.locationProperty ?? "";
 		this.timelineStart = config.timelineStart ?? "";
 		this.timelineEnd = config.timelineEnd ?? "";
 		this.timelineScale = config.timelineScale ?? "";
@@ -415,6 +417,19 @@ export class InsertViewModal extends Modal {
 				});
 		}
 
+		if (this.viewType === "map") {
+			new Setting(parent)
+				.setName("Location property")
+				.setDesc("Holds “latitude, longitude” or a map link.")
+				.addDropdown((dropdown) => {
+					dropdown.addOption("", "Choose in the view");
+					for (const prop of schema.properties) dropdown.addOption(prop.id, prop.name);
+					dropdown
+						.setValue(this.locationProperty)
+						.onChange((value) => (this.locationProperty = value));
+				});
+		}
+
 		if (this.viewType === "gallery" || this.viewType === "board") {
 			const images = schema.properties.filter((p) => ["files", "url", "text"].includes(p.type));
 			new Setting(parent)
@@ -491,6 +506,9 @@ export class InsertViewModal extends Modal {
 			if (this.timelineScale && this.timelineScale !== "day") {
 				lines.push(`scale: ${this.timelineScale}`);
 			}
+		}
+		if (this.viewType === "map" && this.locationProperty) {
+			lines.push(`location: ${this.locationProperty}`);
 		}
 		if (this.coverProperty) lines.push(`cover: ${this.coverProperty}`);
 		if (this.cardSize) lines.push(`size: ${this.cardSize}`);

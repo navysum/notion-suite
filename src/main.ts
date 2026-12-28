@@ -39,6 +39,7 @@ import { PageStyleModal } from "./ui/pageStyleModal";
 import { createStarterWorkspace } from "./ui/starter";
 import { confirm } from "./ui/confirmModal";
 import { runDetached } from "./utils/async";
+import type { MapAccess } from "./views/map";
 import { createApi, NotionSuiteApi } from "./api";
 
 export default class NotionForObsidian extends Plugin {
@@ -192,6 +193,7 @@ export default class NotionForObsidian extends Plugin {
 				sourcePath: ctx.sourcePath,
 				sidePeek: this.settings.sidePeek,
 				component: child,
+				map: this.mapAccess(),
 				refresh: () => child.rerender(),
 				requestEdit: () => {
 					new InsertViewModal(
@@ -443,6 +445,13 @@ export default class NotionForObsidian extends Plugin {
 				else new Notice(`Created “${schema.name}”. Open a note and run “Insert database view”.`);
 			}
 		).open();
+	}
+
+	mapAccess(): MapAccess {
+		return {
+			prefs: this.settings,
+			save: () => runDetached("remember that", () => this.saveSettings()),
+		};
 	}
 
 	/** Show the databases sidebar, opening it in the right pane if needed. */

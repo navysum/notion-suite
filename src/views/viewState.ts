@@ -1,4 +1,5 @@
 import { ViewType } from "../types";
+import type { Camera } from "../utils/geo";
 
 /**
  * Per-surface UI state that has to survive a re-render but is never persisted:
@@ -59,6 +60,8 @@ export interface SurfaceState {
 	shownFor?: string;
 	/** Unloads whatever the last render started. Run before the next one. */
 	cleanup?: () => void;
+	/** Where a map has been moved to. Unset while it is fitting its pins. */
+	camera?: Camera;
 	/** Feed posts the user has asked to see in full, by path. */
 	expanded: Set<string>;
 }

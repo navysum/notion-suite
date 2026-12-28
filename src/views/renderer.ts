@@ -12,6 +12,7 @@ import { renderList } from "./list";
 import { renderCalendar } from "./calendar";
 import { renderTimeline } from "./timeline";
 import { newestFirst, renderFeed } from "./feed";
+import { renderMap } from "./map";
 import { formatValue } from "../db/value";
 import { PropertyModal } from "../ui/propertyModal";
 import { addEditButton } from "./blockEdit";
@@ -84,7 +85,8 @@ export function renderDatabaseView(
 		state.shown = PAGE_SIZE;
 	}
 	const total = rows.length;
-	const shown = Math.min(state.shown ?? PAGE_SIZE, total);
+	// A map draws every pin: a page of them would look like the whole set.
+	const shown = activeType === "map" ? total : Math.min(state.shown ?? PAGE_SIZE, total);
 	if (shown < total) rows = rows.slice(0, shown);
 
 	const bodyEl = container.createDiv({ cls: "nfo-view-body" });
@@ -106,6 +108,9 @@ export function renderDatabaseView(
 			break;
 		case "feed":
 			renderFeed(bodyEl, ctx, view, rows, properties, state);
+			break;
+		case "map":
+			renderMap(bodyEl, ctx, view, rows, state);
 			break;
 		default:
 			renderTable(bodyEl, ctx, view, rows, properties);
@@ -374,6 +379,8 @@ export function viewIcon(type: ViewType): string {
 			return "gantt-chart";
 		case "feed":
 			return "newspaper";
+		case "map":
+			return "map-pin";
 		default:
 			return "table";
 	}

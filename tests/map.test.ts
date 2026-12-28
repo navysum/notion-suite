@@ -1,0 +1,283 @@
+/**
+ * The map view: rows as pins, and no network request anybody did not agree to.
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { all, click, host, installDom, texts } from "./dom";
+import { clickMenuItem, menuTitles } from "./obsidian-stub";
+
+installDom();
+
+import { parseCoordinates } from "../src/utils/geo";
+import { renderDatabaseView } from "../src/views/renderer";
+import { ViewContext } from "../src/views/context";
+import { parseViewBlock } from "../src/views/config";
+import { InsertViewModal } from "../src/ui/modals";
+import { DatabaseStore } from "../src/db/store";
+import { DEFAULT_SETTINGS } from "../src/settings";
+import { DatabaseRow, DatabaseSchema, ViewConfig } from "../src/types";
+
+// --- coordinates -----------------------------------------------------------
+
+const london = { lat: 51.5, lng: -0.12 };
+
+test("coordinates are read in the usual written forms", () => {
+	const forms: unknown[] = [
+		"51.5, -0.12",
+		"51.5,-0.12",
+		"51.5 -0.12",
+		"51.5; -0.12",
+		"(51.5, -0.12)",
+		"[51.5, -0.12]",
+		[51.5, -0.12],
+		["51.5", "-0.12"],
+		"51.5° N, 0.12° W",
+		"N 51.5, W 0.12",
+		`51°30'0"N 0°7'12"W`,
+		"geo:51.5,-0.12",
+		"geo:51.5,-0.12;u=35",
+		"https://www.google.com/maps/@51.5,-0.12,15z",
+		"https://www.google.com/maps/place/X/@10,10,15z/data=!3d51.5!4d-0.12",
+		"https://maps.google.com/?q=51.5,-0.12",
+		"https://www.google.com/maps/search/?api=1&query=51.5%2C-0.12",
+		"https://www.google.com/maps/search/51.5,+-0.12",
+		"https://maps.apple.com/?ll=51.5,-0.12&q=Home",
+		"https://www.openstreetmap.org/?mlat=51.5&mlon=-0.12#map=15/10/10",
+		"https://www.openstreetmap.org/#map=15/51.5/-0.12",
+		"https://www.bing.com/maps?cp=51.5~-0.12",
+		"[Office](https://maps.google.com/?q=51.5,-0.12)",
+		["https://maps.google.com/?q=51.5,-0.12"],
+	];
+	for (const form of forms) {
+		assert.deepEqual(parseCoordinates(form), london, `not read: ${JSON.stringify(form)}`);
+	}
+});
+
+test("what is not a place reads as nothing", () => {
+	const bad: unknown[] = [
+		"", null, undefined, 51.5, true, {}, [], [51.5], [51.5, -0.12, 3], ["a", "b"], [null, null],
+		"London", "51.5", "51.5, -0.12, 7", "91, 0", "0, 181", "-90.1, 0", [200, 10],
+		"NaN, NaN", "Infinity, 0", "51,5° N", "-51.5 N, 0.12 W", `51°75'N 0°W`,
+		"https://example.com/", "https://maps.google.com/?q=London",
+		"https://maps.google.com/?q=95,10", "http://[", "javascript:alert(1)",
+	];
+	for (const value of bad) {
+		assert.equal(parseCoordinates(value), null, `read as a place: ${JSON.stringify(value)}`);
+	}
+	assert.deepEqual(parseCoordinates("90, -180"), { lat: 90, lng: -180 });
+});
+
+// --- the view --------------------------------------------------------------
+
+const schema: DatabaseSchema = {
+	id: "db-map",
+	name: "Places",
+	folder: "Places",
+	createdAt: 0,
+	views: [],
+	properties: [{ id: "where", name: "Where", type: "text" }],
+};
+
+function row(name: string, where: unknown): DatabaseRow {
+	return { path: `Places/${name}.md`, name, values: { where }, ctime: 0, mtime: 0 };
+}
+
+const rows = [
+	row("London", "51.5, -0.12"),
+	row("Sydney", "-33.87, 151.21"),
+	row("Nowhere", ""),
+	row("Garbled", "somewhere nice"),
+];
+
+function mount(
+	view: Partial<ViewConfig> = {},
+	data = rows,
+	prefs: Partial<typeof DEFAULT_SETTINGS> | null = {}
+) {
+	const container = host();
+	const opened: string[] = [];
+	const written: Array<[string, string]> = [];
+	const state = { saves: 0 };
+	const map = prefs && {
+		prefs: { ...DEFAULT_SETTINGS, ...prefs },
+		save: () => void state.saves++,
+	};
+	const config = {
+		id: "v",
+		name: "",
+		type: "map",
+		databaseId: schema.id,
+		locationProperty: "where",
+		...view,
+	} as ViewConfig;
+	const ctx = {
+		app: { workspace: {} },
+		store: {
+			rows: () => data,
+			getFile: (path: string) => {
+				opened.push(path);
+				return null;
+			},
+			optionFor: () => undefined,
+		} as unknown as DatabaseStore,
+		schema,
+		sourcePath: "Note.md",
+		map: map ?? undefined,
+		persistKey: (key: string, value: string) => written.push([key, value]),
+		refresh: () => renderDatabaseView(container, ctx, config),
+	} as unknown as ViewContext;
+	renderDatabaseView(container, ctx, config);
+	const tiles = () => all(container, "img").map((img) => img.getAttribute("src") ?? "");
+	return { container, ctx, config, tiles, map, opened, written, state };
+}
+
+const button = (el: HTMLElement, label: string) =>
+	all(el, "button").find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
+const pins = (el: HTMLElement) => all(el, ".nfo-map-pin").map((p) => p.getAttribute("aria-label"));
+const viewport = (el: HTMLElement) => el.querySelector<HTMLElement>(".nfo-map")!;
+function fire(el: Element, type: string, init: Record<string, unknown> = {}) {
+	const evt = new Event(type, { bubbles: true, cancelable: true });
+	Object.assign(evt, init);
+	el.dispatchEvent(evt);
+}
+
+test("no tile is requested before consent", () => {
+	const { container, tiles } = mount();
+	click(button(container, "Zoom in"));
+	fire(viewport(container), "keydown", { key: "ArrowLeft" });
+	assert.deepEqual(tiles(), []);
+	const banner = container.querySelector(".nfo-map-consent")?.textContent ?? "";
+	assert.match(banner, /tile\.openstreetmap\.org/);
+	assert.match(banner, /area you look at/);
+	// Pins do not depend on the pictures.
+	assert.deepEqual(pins(container).sort(), ["London", "Sydney"]);
+});
+
+test("agreeing loads tiles, shows the credit and is remembered", () => {
+	const { container, tiles, map, state } = mount();
+	click(button(container, "Show map pictures"));
+	assert.ok(tiles().length > 0);
+	for (const src of tiles()) assert.match(src, /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/);
+	assert.equal(map!.prefs.mapConsent, "tile.openstreetmap.org");
+	assert.equal(state.saves, 1);
+	assert.match(container.querySelector(".nfo-map-credit")?.textContent ?? "", /OpenStreetMap/);
+	assert.equal(container.querySelector(".nfo-map-consent"), null);
+});
+
+test("turning consent off stops requests on a map already open", () => {
+	const { container, tiles, map } = mount({}, rows, { mapConsent: "tile.openstreetmap.org" });
+	assert.ok(tiles().length > 0);
+	map!.prefs.mapConsent = "";
+	click(button(container, "Zoom in"));
+	assert.deepEqual(tiles(), []);
+});
+
+test("consent is for one server: a changed address asks again", () => {
+	const { container, tiles } = mount({}, rows, {
+		mapConsent: "tile.openstreetmap.org",
+		mapTileUrl: "https://tiles.example.com/{z}/{x}/{y}.png",
+	});
+	assert.deepEqual(tiles(), []);
+	assert.match(container.querySelector(".nfo-map-consent")?.textContent ?? "", /tiles\.example\.com/);
+});
+
+test("only https tile addresses are used, and without settings nothing is", () => {
+	const plain = mount({}, rows, {
+		mapConsent: "tiles.example.com",
+		mapTileUrl: "http://tiles.example.com/{z}/{x}/{y}.png",
+	});
+	assert.deepEqual(plain.tiles(), []);
+	assert.equal(button(plain.container, "Show map pictures"), undefined);
+	assert.deepEqual(mount({}, rows, null).tiles(), []);
+});
+
+test("saying no is remembered too, and can be taken back", () => {
+	const { container, tiles, map } = mount();
+	click(button(container, "Not now"));
+	assert.equal(map!.prefs.mapDeclined, true);
+	assert.equal(container.querySelector(".nfo-map-consent"), null);
+	click(button(container, "Map pictures…"));
+	assert.ok(container.querySelector(".nfo-map-consent"));
+	assert.deepEqual(tiles(), []);
+});
+
+test("rows without a usable location are listed", () => {
+	const { container } = mount();
+	const missing = texts(container, ".nfo-map-missing-item");
+	assert.equal(missing.length, 2);
+	assert.match(missing.join("|"), /Nowhere/);
+	assert.match(missing.join("|"), /Garbled/);
+});
+
+test("a pin opens its row", () => {
+	const { container, opened } = mount();
+	click(button(container, "London"));
+	assert.deepEqual(opened, ["Places/London.md"]);
+});
+
+test("rows on one spot become a single pin that offers each of them", () => {
+	const same = [row("A", "1, 1"), row("B", "1, 1")];
+	const { container, opened } = mount({}, same);
+	const cluster = container.querySelector(".nfo-map-pin");
+	assert.equal(cluster?.textContent, "2");
+	click(cluster);
+	assert.deepEqual(menuTitles(), ["A", "B"]);
+	clickMenuItem("B");
+	assert.deepEqual(opened, ["Places/B.md"]);
+});
+
+test("nearby pins separate when the cluster is opened", () => {
+	// Far-off Sydney keeps the first view wide enough to merge the two.
+	const near = [row("A", "51.500, -0.120"), row("B", "51.501, -0.121"), row("S", "-33.87, 151.21")];
+	const { container } = mount({}, near);
+	for (let i = 0; i < 12 && !pins(container).includes("A"); i++) {
+		click(all(container, ".nfo-map-pin").find((p) => p.textContent === "2"));
+	}
+	assert.ok(pins(container).includes("A") && pins(container).includes("B"), String(pins(container)));
+});
+
+test("the map fits its pins, then keeps where you moved it", () => {
+	const { container, ctx, tiles } = mount({}, [rows[0]], { mapConsent: "tile.openstreetmap.org" });
+	const zoom = () => Number(tiles()[0].split("/")[3]);
+	const fitted = zoom();
+	assert.ok(fitted >= 10, "one pin should be shown close up");
+	click(button(container, "Zoom out"));
+	ctx.refresh();
+	assert.equal(zoom(), fitted - 1);
+	click(button(container, "Fit all pins"));
+	assert.equal(zoom(), fitted);
+	fire(viewport(container), "keydown", { key: "+" });
+	assert.equal(zoom(), fitted + 1);
+	fire(viewport(container), "wheel", { deltaY: 100 });
+	assert.equal(zoom(), fitted);
+});
+
+test("dragging pans the map", () => {
+	const { container, tiles } = mount({}, [rows[0]], { mapConsent: "tile.openstreetmap.org" });
+	const before = tiles().join();
+	fire(viewport(container), "pointerdown", { clientX: 0, clientY: 0, button: 0 });
+	fire(document.body, "pointermove", { clientX: 1000, clientY: 0 });
+	fire(document.body, "pointerup", {});
+	assert.notEqual(tiles().join(), before);
+});
+
+test("with no location property the view says so and offers the choice", () => {
+	const { container, written } = mount({ locationProperty: undefined });
+	assert.match(container.textContent ?? "", /needs a location property/);
+	assert.equal(container.querySelector(".nfo-map"), null);
+	click(button(container, "Use Where"));
+	assert.deepEqual(written, [["location", "where"]]);
+	assert.ok(container.querySelector(".nfo-map"), "the map did not appear once chosen");
+});
+
+test("view: map parses, and the settings dialog writes it back", () => {
+	const parsed = parseViewBlock("database: Places\nview: map\nlocation: where").config;
+	assert.equal(parsed?.type, "map");
+	assert.equal(parsed?.locationProperty, "where");
+	const store = { get: () => schema } as unknown as DatabaseStore;
+	const modal = new InsertViewModal({} as never, store, () => undefined, parsed as ViewConfig);
+	const block = (modal as unknown as { buildBlock(): string }).buildBlock();
+	const again = parseViewBlock(block.replace(/```(notion-db)?\n?/g, "")).config;
+	assert.deepEqual(again, parsed);
+});

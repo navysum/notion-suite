@@ -337,6 +337,7 @@ export function parseViewBlock(source: string): ParsedViewBlock {
 		groupBy: asText(raw.group ?? raw.groupBy) || undefined,
 		dateProperty: asText(raw.date) || undefined,
 		coverProperty: asText(raw.cover) || undefined,
+		locationProperty: asText(raw.location) || undefined,
 		visibleProperties: toStringArray(raw.properties ?? raw.props ?? raw.columns),
 		filter: parseFilters(raw.filter ?? raw.filters ?? raw.where),
 		sorts: sorts.length > 0 ? sorts : undefined,

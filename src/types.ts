@@ -274,6 +274,7 @@ export const VIEW_TYPES = [
 	"calendar",
 	"timeline",
 	"feed",
+	"map",
 ] as const;
 
 export type ViewType = (typeof VIEW_TYPES)[number];
@@ -305,6 +306,8 @@ export interface ViewConfig {
 	/** Property ids to show, in order. Empty means "all visible properties". */
 	visibleProperties?: string[];
 	coverProperty?: string;
+	/** Map view: the property holding each row's coordinates. */
+	locationProperty?: string;
 	cardSize?: "small" | "medium" | "large";
 	pageSize?: number;
 	/** Column footer calculations, keyed by property id. */

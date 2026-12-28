@@ -30,7 +30,7 @@ import {
 	DatabaseSchema,
 	PropertyDef,
 	PropertyType,
-	PROPERTY_TYPES,
+	PROPERTY_TYPES, VIEW_TYPES,
 	ViewConfig,
 	ViewType,
 } from "../src/types";
@@ -52,7 +52,7 @@ const NASTY = [
 ];
 const pick = <T,>(r: () => number, xs: T[]): T => xs[Math.floor(r() * xs.length) % xs.length];
 
-const VIEWS: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline"];
+const VIEWS: ViewType[] = [...VIEW_TYPES];
 
 function schemaFor(r: () => number): DatabaseSchema {
 	const properties: PropertyDef[] = PROPERTY_TYPES.map((type, i) => ({
@@ -127,6 +127,7 @@ test("every view draws hostile data without throwing", () => {
 			groupBy: r() < 0.7 ? pick(r, [...schema.properties.map((p) => p.id), pick(r, NASTY)]) : undefined,
 			dateProperty: r() < 0.5 ? pick(r, [...schema.properties.map((p) => p.id), pick(r, NASTY)]) : undefined,
 			coverProperty: pick(r, [...schema.properties.map((p) => p.id), undefined]),
+			locationProperty: pick(r, [...schema.properties.map((p) => p.id), undefined]),
 			timelineStart: pick(r, [...schema.properties.map((p) => p.id), undefined]),
 			timelineEnd: pick(r, [...schema.properties.map((p) => p.id), undefined]),
 			dateBuckets: r() < 0.5,
