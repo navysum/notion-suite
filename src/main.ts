@@ -191,6 +191,7 @@ export default class NotionForObsidian extends Plugin {
 				schema,
 				sourcePath: ctx.sourcePath,
 				sidePeek: this.settings.sidePeek,
+				component: child,
 				refresh: () => child.rerender(),
 				requestEdit: () => {
 					new InsertViewModal(

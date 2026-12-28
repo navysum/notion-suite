@@ -1,4 +1,4 @@
-import { App, Menu, Notice } from "obsidian";
+import { App, Component, Menu, Notice } from "obsidian";
 import { DatabaseStore } from "../db/store";
 import { DatabaseSchema } from "../types";
 import { SaveTemplateModal } from "../ui/templateModal";
@@ -22,6 +22,8 @@ export interface ViewContext {
 	takeTitleFocus?: () => string | null;
 	/** Whether clicking a row opens it beside the view. Defaults to true. */
 	sidePeek?: boolean;
+	/** Owns whatever a view has to unload when the surface it is on closes. */
+	component?: Component;
 	/** Sub-item rows the user has collapsed, by path. Mutated in place. */
 	collapsed?: Set<string>;
 	/** Rows ticked for a bulk edit, by path. Mutated in place. */

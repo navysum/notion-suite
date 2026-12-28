@@ -266,7 +266,17 @@ export interface SortRule {
 	direction: "asc" | "desc";
 }
 
-export type ViewType = "table" | "board" | "gallery" | "list" | "calendar" | "timeline";
+export const VIEW_TYPES = [
+	"table",
+	"board",
+	"gallery",
+	"list",
+	"calendar",
+	"timeline",
+	"feed",
+] as const;
+
+export type ViewType = (typeof VIEW_TYPES)[number];
 
 /**
  * The three stages a status property's options are bucketed into.

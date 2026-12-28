@@ -216,7 +216,7 @@ Switching view type is even quicker: click the view-type button in the toolbar
 (**Table**, **Board**, …) and pick another. That choice is saved into the note,
 so it sticks — it isn't just a preview.
 
-### The six views
+### The views
 
 **Table** — a spreadsheet. Click any cell to edit it. Click a column header to sort,
 hide it, or set a **footer calculation** (sum, average, percent checked…). Rows with
@@ -244,6 +244,12 @@ that day. Arrows move between months.
 **Timeline** — a Gantt-style chart. Each row becomes a bar between a start and an end
 date. Scale it by day, week or month.
 
+**Feed** — the rows as a column of posts: icon, title, date, properties and the
+note's own text. Newest first unless the view sorts otherwise. The date is the
+note's creation time, or a date property you choose with the **Date** button above
+the feed. Long notes are cut off with **Show more**, and a feed inside a feed
+lists its posts without their text.
+
 <details>
 <summary>The underlying syntax, if you ever want to read or hand-edit it</summary>
 
@@ -260,7 +266,7 @@ group: status
 | Key | What it does | Example |
 | --- | --- | --- |
 | `database` | Which database to show. Required. | `database: Tasks` |
-| `view` | `table`, `board`, `gallery`, `list`, `calendar` or `timeline`. Defaults to `table`. | `view: board` |
+| `view` | `table`, `board`, `gallery`, `list`, `calendar`, `timeline` or `feed`. Defaults to `table`. | `view: board` |
 | `title` | A heading for this view. | `title: This week` |
 | `group` | Board columns. Needs a select, status, multi-select or checkbox property. | `group: status` |
 | `subgroup` | A second grouping that splits each board column. | `subgroup: priority` |
@@ -268,7 +274,7 @@ group: status
 | `limits` | Per-column card limits (WIP limits). | `limits: {Doing: 3}` |
 | `limit_mode` | `soft` (default), `ask` or `strict` — what a limit does on a drop. | `limit_mode: ask` |
 | `buckets` | Bucket a date grouping into overdue / today / this week / later. | `buckets: true` |
-| `date` | Which date property the calendar uses. | `date: due` |
+| `date` | Which date property the calendar or feed uses. | `date: due` |
 | `start` / `end` | The properties bounding each timeline bar. | `start: begins` |
 | `scale` | Timeline scale: `day`, `week` or `month`. | `scale: week` |
 | `cover` | Which property holds the card image (gallery/board). | `cover: cover` |
@@ -1018,7 +1024,8 @@ src/
     renderer.ts      toolbar, search, dispatch to a view
     context.ts       shared view context: guarded writes, opening a row
     viewState.ts     per-view state that has to survive a re-render
-    table.ts board.ts gallery.ts list.ts calendar.ts timeline.ts
+    table.ts board.ts gallery.ts list.ts calendar.ts timeline.ts feed.ts
+    viewSetting.ts   settings chosen inside a view, and per-render cleanup
     cells.ts         the editable cell widgets
     config.ts        parses ```notion-db and ```notion-chart blocks
     blockEdit.ts     writing settings back into a note's code block

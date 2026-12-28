@@ -2097,3 +2097,31 @@ body.nfo-typography hr {
 .nfo-automation-list {
 	margin: 6px 0 10px;
 }
+
+/* --- Feed view ----------------------------------------------------------- */
+
+.nfo-feed { display: flex; flex-direction: column; gap: 12px; max-width: 720px; margin: 0 auto; }
+.nfo-feed-bar { display: flex; justify-content: flex-end; gap: 6px; }
+.nfo-feed-post {
+	border: 1px solid var(--nfo-border);
+	border-radius: var(--nfo-radius-lg);
+	background: var(--nfo-surface);
+	padding: 12px 16px;
+}
+.nfo-feed-head { display: flex; align-items: baseline; gap: 8px; }
+button.nfo-feed-title {
+	background: none;
+	box-shadow: none;
+	border: 0;
+	padding: 0;
+	height: auto;
+	font-size: 1.1em;
+	font-weight: 600;
+	text-align: left;
+	white-space: normal;
+	cursor: pointer;
+}
+.nfo-feed-date { margin-left: auto; color: var(--nfo-muted); font-size: 0.82em; white-space: nowrap; }
+.nfo-feed-props { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.85em; margin-top: 4px; }
+.nfo-feed-body { margin-top: 8px; overflow-wrap: anywhere; }
+.nfo-view-choice { font-size: 0.85em; }

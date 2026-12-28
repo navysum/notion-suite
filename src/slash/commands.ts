@@ -288,7 +288,7 @@ export function slashCommands(): SlashCommand[] {
 		{
 			id: "database-view",
 			title: "Database — view",
-			description: "Embed a table, board, gallery, list or calendar.",
+			description: "Embed a table, board, gallery, list, calendar or feed.",
 			icon: "layout",
 			group: "Databases",
 			aliases: ["view", "board", "kanban", "gallery", "calendar", "linked"],

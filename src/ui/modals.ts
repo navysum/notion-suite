@@ -8,7 +8,15 @@ import {
 	TFile,
 } from "obsidian";
 import { DatabaseStore, slugify } from "../db/store";
-import { DatabaseSchema, ChartKind, Aggregation, ViewType, ChartConfig, ViewConfig } from "../types";
+import {
+	DatabaseSchema,
+	ChartKind,
+	Aggregation,
+	ViewType,
+	ChartConfig,
+	ViewConfig,
+	VIEW_TYPES,
+} from "../types";
 import { filterToText, parseFilterLines } from "../views/config";
 import { buildChartData } from "../charts/aggregate";
 import { renderChart } from "../charts/svg";
@@ -191,8 +199,6 @@ export class NewDatabaseModal extends Modal {
 		this.close();
 	}
 }
-
-const VIEW_TYPES: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline"];
 
 /** Build a ```notion-db block for an existing database. */
 export class InsertViewModal extends Modal {
@@ -396,6 +402,19 @@ export class InsertViewModal extends Modal {
 			});
 		}
 
+		if (this.viewType === "feed") {
+			new Setting(parent)
+				.setName("Date property")
+				.setDesc("Dates each post and orders the feed, newest first.")
+				.addDropdown((dropdown) => {
+					dropdown.addOption("", "Created time");
+					for (const prop of schema.properties.filter((p) => p.type === "date")) {
+						dropdown.addOption(prop.id, prop.name);
+					}
+					dropdown.setValue(this.dateProperty).onChange((value) => (this.dateProperty = value));
+				});
+		}
+
 		if (this.viewType === "gallery" || this.viewType === "board") {
 			const images = schema.properties.filter((p) => ["files", "url", "text"].includes(p.type));
 			new Setting(parent)
@@ -463,7 +482,9 @@ export class InsertViewModal extends Modal {
 			lines.push(`group: ${this.groupBy}`);
 			if (this.viewType === "table" && this.dateBuckets) lines.push("buckets: true");
 		}
-		if (this.viewType === "calendar" && this.dateProperty) lines.push(`date: ${this.dateProperty}`);
+		if ((this.viewType === "calendar" || this.viewType === "feed") && this.dateProperty) {
+			lines.push(`date: ${this.dateProperty}`);
+		}
 		if (this.viewType === "timeline") {
 			if (this.timelineStart) lines.push(`start: ${this.timelineStart}`);
 			if (this.timelineEnd) lines.push(`end: ${this.timelineEnd}`);

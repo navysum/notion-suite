@@ -57,10 +57,19 @@ export interface SurfaceState {
 	shown?: number;
 	/** The search term `shown` was last reset for. */
 	shownFor?: string;
+	/** Unloads whatever the last render started. Run before the next one. */
+	cleanup?: () => void;
+	/** Feed posts the user has asked to see in full, by path. */
+	expanded: Set<string>;
 }
 
 function blank(): SurfaceState {
-	return { search: "", collapsed: new Set<string>(), selected: new Set<string>() };
+	return {
+		search: "",
+		collapsed: new Set<string>(),
+		selected: new Set<string>(),
+		expanded: new Set<string>(),
+	};
 }
 
 /**

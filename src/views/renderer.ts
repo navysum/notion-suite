@@ -1,5 +1,5 @@
 import { Menu, Notice, setIcon } from "obsidian";
-import { DatabaseRow, PropertyDef, ViewConfig, ViewType } from "../types";
+import { DatabaseRow, PropertyDef, ViewConfig, ViewType, VIEW_TYPES } from "../types";
 import { queryRows } from "../db/query";
 import { runWrite, ViewContext } from "./context";
 import { runDetached } from "../utils/async";
@@ -11,6 +11,7 @@ import { renderGallery } from "./gallery";
 import { renderList } from "./list";
 import { renderCalendar } from "./calendar";
 import { renderTimeline } from "./timeline";
+import { newestFirst, renderFeed } from "./feed";
 import { formatValue } from "../db/value";
 import { PropertyModal } from "../ui/propertyModal";
 import { addEditButton } from "./blockEdit";
@@ -37,13 +38,15 @@ export function renderDatabaseView(
 	ctx: ViewContext,
 	view: ViewConfig
 ): void {
-	container.empty();
-	container.addClass("nfo-view");
-
 	// `container` is the surface's stable host: the renderer empties it but never
 	// replaces it. Everything below reads the state off `ctx`, so no sub-renderer
 	// has an element to key state on. See viewState.ts.
 	const state = surfaceState(container);
+	state.cleanup?.();
+	state.cleanup = undefined;
+	container.empty();
+	container.addClass("nfo-view");
+
 	const activeType = state.viewType ?? view.type;
 
 	// A freshly created row asks to be renamed; the table consumes this once.
@@ -59,7 +62,17 @@ export function renderDatabaseView(
 	};
 
 	const properties = visibleProperties(ctx, view);
-	let rows = queryRows(ctx.schema, ctx.store.rows(ctx.schema), view.filter, view.sorts, view.pageSize);
+	// An unsorted feed reads newest first, so it must be ordered before the
+	// view's limit cuts it, not after.
+	const feedOrder = activeType === "feed" && !view.sorts?.length;
+	let rows = queryRows(
+		ctx.schema,
+		ctx.store.rows(ctx.schema),
+		view.filter,
+		view.sorts,
+		feedOrder ? undefined : view.pageSize
+	);
+	if (feedOrder) rows = newestFirst(ctx, view, rows).slice(0, view.pageSize || undefined);
 	if (state.search) rows = searchRows(rows, properties, state.search);
 
 	renderToolbar(container, ctx, view, activeType, state, rows.length);
@@ -90,6 +103,9 @@ export function renderDatabaseView(
 			break;
 		case "timeline":
 			renderTimeline(bodyEl, ctx, view, rows, properties, state);
+			break;
+		case "feed":
+			renderFeed(bodyEl, ctx, view, rows, properties, state);
 			break;
 		default:
 			renderTable(bodyEl, ctx, view, rows, properties);
@@ -214,14 +230,7 @@ function renderToolbar(
 	switcher.createSpan({ text: capitalize(activeType) });
 	switcher.addEventListener("click", (evt) => {
 		const menu = new Menu();
-		for (const type of [
-			"table",
-			"board",
-			"gallery",
-			"list",
-			"calendar",
-			"timeline",
-		] as ViewType[]) {
+		for (const type of VIEW_TYPES) {
 			menu.addItem((item) =>
 				item
 					.setTitle(capitalize(type))
@@ -363,6 +372,8 @@ export function viewIcon(type: ViewType): string {
 			return "calendar";
 		case "timeline":
 			return "gantt-chart";
+		case "feed":
+			return "newspaper";
 		default:
 			return "table";
 	}

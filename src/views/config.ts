@@ -13,6 +13,7 @@ import {
 	ROLLUP_FUNCTIONS,
 	FilterNode,
 	MAX_FILTER_DEPTH,
+	VIEW_TYPES,
 	isFilterGroup,
 } from "../types";
 import { asKey, asText } from "../utils/text";
@@ -276,8 +277,6 @@ function nodeToText(node: FilterNode): string {
 	const inner = node.rules.map(nodeToText).join(` ${node.conjunction} `);
 	return `(${inner})`;
 }
-
-const VIEW_TYPES: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline"];
 
 /** Read `limits: {Doing: 3}` into a lookup. */
 function parseLimits(raw: unknown): Record<string, number> | undefined {
