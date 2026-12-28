@@ -464,7 +464,10 @@ filter hands over to a text box rather than being silently flattened.
 - `Name contains report` — `Name` refers to the note's title, not a frontmatter key.
 
 **Sorting:** `sort: due asc`, `sort: -priority` (the minus means descending), or a list
-for tie-breaking:
+for tie-breaking. Write the direction out when a property's own name starts with a dash:
+`sort: -Cost asc`.
+
+A list for tie-breaking:
 
 ```
 sort:
@@ -958,6 +961,10 @@ becomes. The first rows are previewed. A progress line counts the rows and
 - A unique ID that is taken or not a number is replaced, and counted.
 - A value that does not fit its column's type is kept as text and counted.
 - Times are kept as text unless you choose **Date**, and time zones are dropped.
+- A number column shows its **decimal mark**, with the first cell that depends on it
+  and what that cell will become (`1,250` is 1250 with a decimal point and 1.25 with
+  a decimal comma). It is guessed from the cells that can only be read one way;
+  change it if the guess is wrong.
 - A date like `03/04/2026` follows the column's other dates, or your system's
   day/month order if they do not settle it. `14.03.2026` is always day first.
 

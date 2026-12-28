@@ -87,7 +87,8 @@ function castScalar(raw: string): string | number | boolean {
 export function parseSortShorthand(input: string): SortRule | null {
 	const text = input.trim();
 	if (!text) return null;
-	if (text.startsWith("-")) return { property: text.slice(1).trim(), direction: "desc" };
+	// An explicit direction comes first: a property may be named `-Cost`, and the
+	// settings window writes it as `-Cost asc`.
 	const match = text.match(/^(.*?)\s+(asc|ascending|desc|descending)$/i);
 	if (match) {
 		return {
@@ -95,6 +96,7 @@ export function parseSortShorthand(input: string): SortRule | null {
 			direction: match[2].toLowerCase().startsWith("desc") ? "desc" : "asc",
 		};
 	}
+	if (text.startsWith("-")) return { property: text.slice(1).trim(), direction: "desc" };
 	return { property: text, direction: "asc" };
 }
 

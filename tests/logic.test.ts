@@ -367,6 +367,19 @@ test("parseSortShorthand understands asc, desc and the minus prefix", () => {
 	assert.deepEqual(parseSortShorthand("Name"), { property: "Name", direction: "asc" });
 });
 
+/** The settings window writes `-Cost asc`, which was read back as Cost asc, descending. */
+test("a property whose name starts with a dash sorts by that name", () => {
+	assert.deepEqual(parseSortShorthand("-Cost asc"), { property: "-Cost", direction: "asc" });
+	assert.deepEqual(parseSortShorthand("-Cost desc"), { property: "-Cost", direction: "desc" });
+	assert.deepEqual(parseSortShorthand("-Cost descending"), { property: "-Cost", direction: "desc" });
+	assert.deepEqual(parseSortShorthand("-Priority"), { property: "Priority", direction: "desc" });
+	const { config } = parseViewBlock('database: Tasks\nsort:\n  - "-Cost asc"\n  - Name');
+	assert.deepEqual(config?.sorts, [
+		{ property: "-Cost", direction: "asc" },
+		{ property: "Name", direction: "asc" },
+	]);
+});
+
 test("parseViewBlock reads a full board configuration", () => {
 	const { config } = parseViewBlock(
 		["database: Tasks", "view: board", "group: status", "sort: -priority", "filter:", "  - Status is not Done"].join("\n")
