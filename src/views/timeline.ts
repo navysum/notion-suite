@@ -6,6 +6,15 @@ import { findProperty } from "../db/query";
 import { autoColor } from "../utils/dom";
 import { asText } from "../utils/text";
 import { SurfaceState } from "./viewState";
+import {
+	BarBox,
+	dependencyControls,
+	dependencyLinks,
+	dependencyProblem,
+	drawArrows,
+	makeEditable,
+	writable,
+} from "./timelineEdit";
 
 type TimelineScale = "day" | "week" | "month";
 
@@ -18,6 +27,9 @@ const SCALES: Record<TimelineScale, { buckets: number; width: number }> = {
 };
 
 const DAY_MS = 86400000;
+/** Set on the chart too, so the arrows and the CSS cannot disagree. */
+const ROW_HEIGHT = 30;
+const BUCKET_DAYS: Record<TimelineScale, number> = { day: 1, week: 7, month: 30.44 };
 
 export function renderTimeline(
 	container: HTMLElement,
@@ -70,9 +82,15 @@ export function renderTimeline(
 	const lastDay = bucketEndDay(buckets[buckets.length - 1], scale);
 	const canvasWidth = spec.buckets * spec.width;
 
-	renderNav(host, ctx, state, scale, spec.buckets, first, buckets[buckets.length - 1], lastDay);
+	const nav = renderNav(host, ctx, state, scale, spec.buckets, first, buckets[buckets.length - 1], lastDay);
+	dependencyControls(nav, ctx, view);
+	dependencyProblem(host, ctx, view);
+	const dates = { start: startProp, end: endProp };
+	const links = dependencyLinks(ctx, view, dates);
+	const boxes = new Map<string, BarBox>();
 
 	const chart = host.createDiv({ cls: "nfo-timeline-chart" });
+	chart.style.setProperty("--nfo-timeline-row-height", `${ROW_HEIGHT}px`);
 	const labels = chart.createDiv({ cls: "nfo-timeline-labels" });
 	labels.createDiv({ cls: "nfo-timeline-labels-head" });
 
@@ -101,6 +119,7 @@ export function renderTimeline(
 
 	const colorProp = properties.find((p) => ["select", "status"].includes(p.type));
 	const unscheduled: DatabaseRow[] = [];
+	let tracks = 0;
 
 	for (const row of rows) {
 		const start = parseDate(row.values[startProp.id]);
@@ -119,6 +138,7 @@ export function renderTimeline(
 		label.addEventListener("contextmenu", (evt) => rowContextMenu(ctx, row.path, evt));
 
 		const track = body.createDiv({ cls: "nfo-timeline-track" });
+		const index = tracks++;
 		track.style.backgroundSize = `${spec.width}px 100%`;
 
 		const rawFrom = bucketIndex(start, first, scale);
@@ -146,11 +166,41 @@ export function renderTimeline(
 		const range = end && !sameDay(start, end)
 			? `${formatDate(start)} → ${formatDate(end)}`
 			: formatDate(start);
-		bar.setAttribute("title", `${row.name}\n${range}`);
+		const blockers = links.filter((link) => link.to === row.path && link.conflict);
+		if (blockers.length > 0) bar.addClass("nfo-timeline-conflict");
+		const warning = blockers.map((link) => `\nStarts before “${link.blocker}” ends`).join("");
+		bar.setAttribute("title", `${row.name}\n${range}${warning}`);
+		bar.setAttribute("aria-label", `${row.name}, ${range}${warning}`);
+		bar.setAttribute("data-path", row.path);
+		bar.setAttribute("tabindex", "0");
+		bar.setAttribute("role", "button");
 		bar.createSpan({ cls: "nfo-timeline-bar-label", text: row.name });
-		bar.addEventListener("click", (evt) => openRow(ctx, row.path, evt));
+		const left = parseFloat(bar.style.left);
+		boxes.set(row.path, { left, right: left + parseFloat(bar.style.width), index });
+		const wasDragged = writable(startProp)
+			? makeEditable(ctx, view, state, {
+					bar,
+					row,
+					dates,
+					length: end ? dayDiff(start, end) : null,
+					pxPerDay: spec.width / BUCKET_DAYS[scale],
+					handles: { start: rawFrom >= 0, end: rawTo <= spec.buckets - 1 },
+				})
+			: () => false;
+		bar.addEventListener("click", (evt) => {
+			if (!wasDragged()) openRow(ctx, row.path, evt);
+		});
+		bar.addEventListener("keydown", (evt) => {
+			if (evt.key === "Enter") openRow(ctx, row.path);
+		});
 		bar.addEventListener("contextmenu", (evt) => rowContextMenu(ctx, row.path, evt));
+		if (state.focusBar === row.path) {
+			state.focusBar = undefined;
+			bar.focus();
+		}
 	}
+
+	drawArrows(body, links, boxes, canvasWidth, ROW_HEIGHT);
 
 	if (rows.length === 0) {
 		host.createDiv({ cls: "nfo-timeline-empty", text: "No rows to show." });
@@ -180,7 +230,7 @@ function renderNav(
 	first: Date,
 	lastBucket: Date,
 	lastDay: Date
-): void {
+): HTMLElement {
 	const nav = host.createDiv({ cls: "nfo-timeline-nav" });
 	const prev = nav.createDiv({ cls: "nfo-timeline-nav-btn" });
 	setIcon(prev, "chevron-left");
@@ -201,6 +251,7 @@ function renderNav(
 		state.timelineAnchor = new Date();
 		ctx.refresh();
 	});
+	return nav;
 }
 
 /** Local midnight, so bucket maths never trips over a time-of-day component. */

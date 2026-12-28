@@ -2193,3 +2193,23 @@ button.nfo-feed-title {
 .nfo-map-missing-title { color: var(--nfo-muted); font-size: 0.8em; margin-bottom: 4px; }
 .nfo-map-missing-list { display: flex; flex-wrap: wrap; gap: 5px; }
 .nfo-map-missing-item { font-size: 0.82em; }
+
+/* --- Timeline: dragging and dependencies --------------------------------- */
+
+.nfo-timeline-editable { cursor: grab; touch-action: none; user-select: none; }
+.nfo-timeline-resize-start,
+.nfo-timeline-resize-end {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 7px;
+	cursor: ew-resize;
+	touch-action: none;
+}
+.nfo-timeline-resize-start { left: 0; }
+.nfo-timeline-resize-end { right: 0; }
+.nfo-timeline-conflict { outline: 2px solid var(--text-error); outline-offset: -2px; }
+.nfo-dep-layer { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
+.nfo-dep-arrow { fill: none; stroke: var(--nfo-muted); stroke-width: 1.5; }
+.nfo-dep-conflict { stroke: var(--text-error); }
+.nfo-timeline-deps svg { width: 14px; height: 14px; margin-left: 4px; }

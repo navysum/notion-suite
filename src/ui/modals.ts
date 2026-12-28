@@ -216,6 +216,8 @@ export class InsertViewModal extends Modal {
 	private timelineStart = "";
 	private timelineEnd = "";
 	private timelineScale = "";
+	private blockedBy = "";
+	private shiftDependents = false;
 	private cardSize = "";
 	private limit = "";
 	private readonly isEdit: boolean;
@@ -249,6 +251,8 @@ export class InsertViewModal extends Modal {
 		this.timelineStart = config.timelineStart ?? "";
 		this.timelineEnd = config.timelineEnd ?? "";
 		this.timelineScale = config.timelineScale ?? "";
+		this.blockedBy = config.blockedBy ?? "";
+		this.shiftDependents = config.shiftDependents ?? false;
 		this.cardSize = config.cardSize ?? "";
 		this.limit = config.pageSize ? String(config.pageSize) : "";
 	}
@@ -404,6 +408,27 @@ export class InsertViewModal extends Modal {
 			});
 		}
 
+		if (this.viewType === "timeline") {
+			new Setting(parent)
+				.setName("Blocked by")
+				.setDesc("A relation to this database. Draws an arrow from each blocker.")
+				.addDropdown((dropdown) => {
+					dropdown.addOption("", "No dependencies");
+					for (const prop of schema.properties) {
+						if (prop.type === "relation" && prop.relationDatabaseId === schema.id) {
+							dropdown.addOption(prop.id, prop.name);
+						}
+					}
+					dropdown.setValue(this.blockedBy).onChange((value) => (this.blockedBy = value));
+				});
+			new Setting(parent)
+				.setName("Shift dependent rows")
+				.setDesc("When a blocker moves later, move what it blocks too.")
+				.addToggle((toggle) =>
+					toggle.setValue(this.shiftDependents).onChange((value) => (this.shiftDependents = value))
+				);
+		}
+
 		if (this.viewType === "feed") {
 			new Setting(parent)
 				.setName("Date property")
@@ -506,6 +531,8 @@ export class InsertViewModal extends Modal {
 			if (this.timelineScale && this.timelineScale !== "day") {
 				lines.push(`scale: ${this.timelineScale}`);
 			}
+			if (this.blockedBy) lines.push(`blocked_by: ${this.blockedBy}`);
+			if (this.shiftDependents) lines.push("shift: true");
 		}
 		if (this.viewType === "map" && this.locationProperty) {
 			lines.push(`location: ${this.locationProperty}`);

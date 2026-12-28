@@ -317,6 +317,10 @@ export interface ViewConfig {
 	timelineEnd?: string;
 	/** Timeline view: how much time one column covers. */
 	timelineScale?: "day" | "week" | "month";
+	/** Timeline view: the relation property naming what each row is blocked by. */
+	blockedBy?: string;
+	/** Timeline view: moving a blocker later moves the rows it blocks. */
+	shiftDependents?: boolean;
 	/** Properties hidden in this view only, leaving other views untouched. */
 	hiddenProperties?: string[];
 	/** Board: a second grouping, splitting each column. */

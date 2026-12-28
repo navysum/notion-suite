@@ -355,6 +355,8 @@ export function parseViewBlock(source: string): ParsedViewBlock {
 		timelineScale: ["day", "week", "month"].includes(asKey(raw.scale))
 			? (asKey(raw.scale) as "day" | "week" | "month")
 			: undefined,
+		blockedBy: asText(raw.blocked_by ?? raw.blockedBy) || undefined,
+		shiftDependents: ["true", "yes"].includes(asKey(raw.shift)) || undefined,
 		cardSize: ["small", "medium", "large"].includes(String(raw.size))
 			? (String(raw.size) as "small" | "medium" | "large")
 			: undefined,

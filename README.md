@@ -242,7 +242,15 @@ that day. Arrows move between months.
 > whatever the size. A view's own `limit:` still wins.
 
 **Timeline** — a Gantt-style chart. Each row becomes a bar between a start and an end
-date. Scale it by day, week or month.
+date. Scale it by day, week or month. Drag a bar to move it and drag its ends to
+resize it (on a phone, press and hold first; from the keyboard, the arrow keys
+move a focused bar and Shift with an arrow moves its end). Times of day are kept.
+Under **Dependencies**, pick the relation property that means "Blocked by": an
+arrow runs from each blocker to what it blocks, and a row that starts before its
+blocker ends is outlined. **Shift dependents when a blocker moves later** (off by
+default) then pushes blocked rows forward by whole days, keeping their length,
+along the whole chain. Rows are never pulled earlier, and a loop of blockers is
+not followed round.
 
 **Feed** — the rows as a column of posts: icon, title, date, properties and the
 note's own text. Newest first unless the view sorts otherwise. The date is the
@@ -292,6 +300,8 @@ group: status
 | `start` / `end` | The properties bounding each timeline bar. | `start: begins` |
 | `scale` | Timeline scale: `day`, `week` or `month`. | `scale: week` |
 | `location` | The property holding each row's coordinates on a map. | `location: place` |
+| `blocked_by` | Timeline: the relation property naming each row's blockers. | `blocked_by: blocked_by` |
+| `shift` | Timeline: move blocked rows when a blocker moves later. | `shift: true` |
 | `cover` | Which property holds the card image (gallery/board). | `cover: cover` |
 | `size` | Gallery card size: `small`, `medium`, `large`. | `size: large` |
 | `properties` | Which properties to show, in this order. | `properties: [status, due]` |
@@ -1037,12 +1047,14 @@ src/
     recur.ts         repeating rows
     currency.ts      money values and currency formatting
     csv.ts           CSV export
+    dependencies.ts  "Blocked by": conflicts and shifting dates
   views/
     renderer.ts      toolbar, search, dispatch to a view
     context.ts       shared view context: guarded writes, opening a row
     viewState.ts     per-view state that has to survive a re-render
     table.ts board.ts gallery.ts list.ts calendar.ts timeline.ts feed.ts
     map.ts           the map view and its consent
+    timelineEdit.ts  dragging timeline bars, dependency arrows
     viewSetting.ts   settings chosen inside a view, and per-render cleanup
     cells.ts         the editable cell widgets
     config.ts        parses ```notion-db and ```notion-chart blocks
