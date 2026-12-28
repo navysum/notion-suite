@@ -11,7 +11,7 @@ installDom();
 import { currentModal, openModals, pressButton } from "obsidian";
 import { fakeVault, flush } from "./fakeVault";
 import { rowsToCsv } from "../src/db/csv";
-import { parseCsv, parseImportDate, parseNumber, readTable } from "../src/db/csvParse";
+import { decodeText, parseCsv, parseImportDate, parseNumber, readTable } from "../src/db/csvParse";
 import { planImport, runImport } from "../src/db/csvImport";
 import { CsvImportModal } from "../src/ui/csvImportModal";
 import { DatabaseSchema } from "../src/types";
@@ -70,6 +70,9 @@ test("Notion's dates are read, and nothing impossible is", () => {
 	assert.equal(parseImportDate("28/12/2026"), "2026-12-28");
 	assert.equal(parseImportDate("12/28/2026"), "2026-12-28");
 	assert.equal(parseImportDate("03/04/2026", true), "2026-04-03");
+	assert.equal(parseImportDate("14.03.2026"), "2026-03-14");
+	assert.equal(parseImportDate("3.4.2026 09:30", false), "2026-04-03T09:30");
+	assert.equal(parseImportDate("31.02.2026"), null);
 	assert.equal(parseImportDate("03/04/2026", false), "2026-03-04");
 	for (const not of ["February 30, 2026", "2026-13-01", "Q1 2026", "version 2", "soon", "5", ""]) {
 		assert.equal(parseImportDate(not), null, not);
@@ -89,6 +92,17 @@ test("numbers are read as spreadsheets write them", () => {
 		["12,00 €", 12],
 		["45%", 45],
 		["v1.2", null],
+		["1.234.567", 1234567],
+		["-1.234.567,5", -1234567.5],
+		["12,34,567.00", 1234567],
+		["0,125", 0.125],
+		["-0,125", -0.125],
+		["192.168.1.10", null],
+		["1.2.3", null],
+		["0.123.456", null],
+		["14.03.2026", null],
+		["1.2,345.6", null],
+		["1,23.4", null],
 		["5$5", null],
 		["1kr2", null],
 		["a lot", null],
@@ -299,14 +313,111 @@ test("an import can be stopped part way", async () => {
 	assert.equal(vault.paths("Projects").length, result.created);
 });
 
+test("addresses and versions stay text, and dotted dates are dates", () => {
+	const vault = fakeVault([]);
+	const table = readTable("Name,Host,Version,Day\na,192.168.1.10,1.2.3,14.03.2026\nb,10.0.0.1,2.0.1,01.04.2026");
+	const plan = planImport(vault.store, table, null);
+	const type = (name: string) => plan.columns.find((c) => c.name === name)?.type;
+	assert.equal(type("Day"), "date");
+	assert.notEqual(type("Host"), "number");
+	assert.notEqual(type("Version"), "number");
+});
+
+test("a file is read in the encoding it was saved in", () => {
+	const utf16 = (big: boolean) => {
+		const view = new DataView(new ArrayBuffer(10));
+		[..."\uFEFFCafé"].forEach((c, i) => view.setUint16(i * 2, c.charCodeAt(0), !big));
+		return view.buffer;
+	};
+	assert.equal(decodeText(bytes("Café")), "Café");
+	assert.equal(decodeText(bytes(Uint8Array.of(0x43, 0x61, 0x66, 0xe9, 0x80))), "Café€");
+	assert.equal(decodeText(utf16(false)), "Café");
+	assert.equal(decodeText(utf16(true)), "Café");
+	assert.equal(decodeText(new ArrayBuffer(0)), "");
+});
+
+test("a row of nothing but commas is not a note", () => {
+	const table = readTable("Name,A\nx,1\n,\n , \n,2\n,");
+	assert.deepEqual(table.records, [["x", "1"], ["", "2"]]);
+});
+
+test("the first of two columns with one name takes the property", async () => {
+	const schema = full("to", "To");
+	const vault = fakeVault([schema]);
+	const table = readTable("Name,Text,text\nx,kept,");
+	const plan = planImport(vault.store, table, schema);
+	assert.deepEqual(plan.columns.map((c) => c.target), ["text", "new"]);
+	await runImport(vault.store, schema, table, plan);
+	assert.equal(vault.frontmatter("To/x.md")?.text, "kept");
+});
+
+test("two columns sent to one property are refused before anything is written", async () => {
+	const schema = full("to", "To");
+	schema.properties.push({ id: "until", name: "Until", type: "date" });
+	const vault = fakeVault([schema]);
+	const table = readTable("Name,Text,Note\nx,a,b");
+	const plan = planImport(vault.store, table, schema);
+	plan.columns[1].target = "text";
+	await assert.rejects(runImport(vault.store, schema, table, plan), /Two columns go into “Text”/);
+
+	const ranges = readTable("Name,When,Until\nx,2026-01-01 → 2026-01-02,2026-01-09");
+	const ranged = planImport(vault.store, ranges, schema);
+	ranged.columns[0].end = { name: "When end", target: "until" };
+	await assert.rejects(runImport(vault.store, schema, ranges, ranged), /Two columns go into “Until”/);
+	assert.equal(vault.paths("To").length, 0);
+});
+
+test("an absurd id in the file cannot spoil the counter, and changed ids are counted", async () => {
+	const schema = full("to", "To");
+	const vault = fakeVault([schema]);
+	const table = readTable("Name,ID\na,T-99999999999999999999999\nb,T-5\nc,T-5\nd,");
+	const result = await runImport(vault.store, schema, table, planImport(vault.store, table, schema));
+	assert.equal(result.renumbered, 2, "one absurd, one repeated; a blank was never an id");
+	assert.equal(vault.frontmatter("To/b.md")?.uid, 5);
+	assert.ok(Number.isSafeInteger(schema.nextId) && schema.nextId! < 20, String(schema.nextId));
+});
+
+test("a column cannot take the key a date's reminder is kept under", async () => {
+	const vault = fakeVault([projects()]);
+	const schema = vault.store.get("projects")!;
+	const table = readTable("Name,Due,Due_reminder\nx,2026-01-01,call first");
+	await runImport(vault.store, schema, table, planImport(vault.store, table, schema));
+	const made = vault.store.get("projects")!.properties;
+	assert.ok(made.some((p) => p.name === "Due_reminder"));
+	assert.ok(!made.some((p) => p.id === "due_reminder"), made.map((p) => p.id).join());
+});
+
+test("an export with times of day comes back whole", async () => {
+	const vault = fakeVault([full("from", "From"), full("to", "To")], {
+		"From/a.md": { when: "2026-12-28T15:30" },
+		"From/b.md": { when: "2026-12-28" },
+		"From/c.md": { when: "some day" },
+	});
+	const from = vault.store.get("from")!;
+	const to = vault.store.get("to")!;
+	const path = await vault.store.writeCsv(from, vault.store.rows(from), from.properties, "N.md");
+	const table = readTable(vault.notes.get(path)!.body);
+	await runImport(vault.store, to, table, planImport(vault.store, table, to));
+	for (const name of ["a", "b", "c"]) {
+		assert.equal(vault.frontmatter(`To/${name}.md`)?.when, vault.frontmatter(`From/${name}.md`)?.when);
+	}
+});
+
 /* ------------------------------------------------------------ the dialog */
 
-async function choose(text: string, name = "Tasks 0123456789abcdef0123456789abcdef.csv") {
+function bytes(content: string | Uint8Array): ArrayBuffer {
+	const raw = typeof content === "string" ? new TextEncoder().encode(content) : content;
+	return raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer;
+}
+
+const importError = (body: Element) => body.querySelector(".nfo-csv-error")?.textContent ?? "";
+
+async function choose(text: string | Uint8Array, name = "Tasks 0123456789abcdef0123456789abcdef.csv") {
 	const body = currentModal().contentEl;
 	const input = body.querySelector('input[type="file"]') as HTMLInputElement;
 	Object.defineProperty(input, "files", {
 		configurable: true,
-		value: [{ name, text: async () => text }],
+		value: [{ name, arrayBuffer: async () => bytes(text) }],
 	});
 	input.dispatchEvent(new Event("change", { bubbles: true }));
 	await flush();
@@ -349,4 +460,45 @@ test("the dialog says why a file cannot be read, and refuses a taken folder", as
 	assert.equal(vault.store.all().length, 1);
 	assert.equal(vault.paths("Projects").length, 0);
 	click(body);
+});
+
+test("a new database is refused a hidden folder, one outside the vault, and one with notes in it", async () => {
+	const vault = fakeVault([], { "Journal/Monday.md": {} });
+	openModals.length = 0;
+	new CsvImportModal(vault.app as never, vault.store).open();
+	const body = await choose("Name\na");
+	for (const [folder, reason] of [
+		[".trash", /cannot start with a dot/],
+		["../outside", /cannot start with a dot/],
+		["journal", /already holds notes/],
+		["/", /already holds notes/],
+	] as [string, RegExp][]) {
+		type(body.querySelector(".nfo-csv-folder"), folder);
+		pressButton("Import");
+		await flush();
+		assert.match(importError(body), reason, folder);
+	}
+	assert.equal(vault.store.all().length, 0);
+});
+
+test("an import that fails after making its database can be tried again", async () => {
+	const vault = fakeVault([]);
+	openModals.length = 0;
+	new CsvImportModal(vault.app as never, vault.store).open();
+	const body = await choose("Name,Count\na,1");
+	const update = vault.store.updateDatabase;
+	let failures = 0;
+	vault.store.updateDatabase = async (id, mutate) => {
+		// Fails after the change took hold, as a full disk does.
+		await update.call(vault.store, id, mutate);
+		if (failures++ === 0) throw new Error("disk full");
+	};
+	pressButton("Import");
+	await flush();
+	assert.match(importError(body), /disk full/);
+	pressButton("Import");
+	await flush(50);
+	assert.equal(vault.store.all().length, 1);
+	assert.deepEqual(vault.store.all()[0].properties.map((p) => p.name), ["Count"]);
+	assert.equal(vault.frontmatter("Tasks/a.md")?.count, 1);
 });

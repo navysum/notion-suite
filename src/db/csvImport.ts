@@ -4,6 +4,7 @@ import { findProperty } from "./query";
 import { autoColor } from "../utils/dom";
 import { CsvTable, parseImportDate, parseNumber, splitList, splitRange } from "./csvParse";
 import { propertyKey } from "../ui/propertyModal";
+import { reminderKeyFor } from "./reminder";
 
 /**
  * Turning a table of text into rows: what each column should become, and the
@@ -136,21 +137,29 @@ export function planImport(
 ): ImportPlan {
 	const title =
 		titleColumn ?? Math.max(0, table.headers.findIndex((h) => /^(name|title)$/i.test(h)));
+	// Two columns can share a name. The first takes the property, so that a blank
+	// in the second cannot wipe what the first one held.
+	const claimed = new Set<string>();
+	const claim = (prop: PropertyDef | undefined): string => {
+		if (!prop || claimed.has(prop.id)) return "new";
+		if (DERIVED_TYPES.includes(prop.type)) return "";
+		claimed.add(prop.id);
+		return prop.id;
+	};
 	const columns = table.headers.flatMap((name, column): ColumnPlan[] => {
 		if (column === title) return [];
 		const values = table.records.map((record) => record[column].trim()).filter(Boolean);
 		const { range, ...guess } = guessType(store, name, values);
-		const prop = schema ? findProperty(schema, name) : undefined;
 		const plan: ColumnPlan = {
 			...guess,
 			column,
 			name,
-			target: !prop ? "new" : DERIVED_TYPES.includes(prop.type) ? "" : prop.id,
+			target: claim(schema ? findProperty(schema, name) : undefined),
 			dayFirst: dayComesFirst(values),
 		};
 		if (range) {
 			const end = `${name} end`;
-			plan.end = { name: end, target: (schema && findProperty(schema, end)?.id) || "new" };
+			plan.end = { name: end, target: claim(schema ? findProperty(schema, end) : undefined) };
 		}
 		return [plan];
 	});
@@ -158,6 +167,7 @@ export function planImport(
 }
 
 interface Writer {
+	plan: ColumnPlan;
 	column: number;
 	prop: PropertyDef;
 	dayFirst: boolean;
@@ -211,7 +221,14 @@ async function prepare(
 	table: CsvTable,
 	plan: ImportPlan
 ): Promise<Writer[]> {
-	const ids = new Set(["name", ...schema.properties.map((p) => p.id)]);
+	const dates = [
+		...schema.properties.filter((p) => p.type === "date").map((p) => p.id),
+		...plan.columns
+			.filter((c) => c.type === "date")
+			.flatMap((c) => [c.name, ...(c.end ? [c.end.name] : [])])
+			.map(propertyKey),
+	];
+	const ids = new Set(["name", ...schema.properties.map((p) => p.id), ...dates.map(reminderKeyFor)]);
 	const names = new Set(["name", ...schema.properties.map((p) => p.name.toLowerCase())]);
 	const added: PropertyDef[] = [];
 	const make = (wanted: string, type: PropertyType, extra: Partial<PropertyDef> = {}) => {
@@ -254,11 +271,23 @@ async function prepare(
 					? make(column.end.name, "date")
 					: existing(column.end.target);
 		}
-		writers.push({ column: column.column, prop, dayFirst: column.dayFirst, end });
+		writers.push({ plan: column, column: column.column, prop, dayFirst: column.dayFirst, end });
+	}
+	const filled = new Set<PropertyDef>();
+	for (const prop of writers.flatMap((w) => (w.end ? [w.prop, w.end] : [w.prop]))) {
+		if (filled.has(prop)) {
+			throw new Error(`Two columns go into “${prop.name}”. Choose another property for one, or skip it.`);
+		}
+		filled.add(prop);
 	}
 
 	await store.updateDatabase(schema.id, (target) => {
 		target.properties.push(...added);
+		// If the import fails after this, trying again fills these and makes no more.
+		for (const { plan: column, prop, end } of writers) {
+			column.target = prop.id;
+			if (column.end && end) column.end.target = end.id;
+		}
 		for (const { column, prop } of writers) {
 			if (!["select", "status", "multiselect"].includes(prop.type)) continue;
 			const options = (prop.options ??= []);
@@ -274,6 +303,12 @@ async function prepare(
 		}
 	});
 	return writers;
+}
+
+/** The number a unique id cell asks for, if it is one that can be counted on from. */
+function writtenId(cell: string): number | null {
+	const id = Number(cell.trim().match(/(?:^|-)(\d+)$/)?.[1] ?? NaN);
+	return Number.isSafeInteger(id) ? id : null;
 }
 
 /**
@@ -294,8 +329,7 @@ async function reserveIds(
 	const taken = new Set(rows.flatMap((row) => props.map((p) => Number(row.values[p.id]))));
 	const wanted = (record: string[], prop: PropertyDef) => {
 		const writer = writers.find((w) => w.prop.id === prop.id);
-		const digits = writer && record[writer.column].trim().match(/(?:^|-)(\d+)$/);
-		return digits ? Number(digits[1]) : null;
+		return writer ? writtenId(record[writer.column]) : null;
 	};
 	let next = Math.max(schema.nextId ?? 1, highestUsedId(schema, rows) + 1);
 	for (const record of table.records) {
@@ -322,6 +356,8 @@ export interface ImportResult {
 	kept: number;
 	/** Rows whose note could not be named exactly as the file had it. */
 	renamed: number;
+	/** Unique ids in the file that were taken or not a number, and so were replaced. */
+	renumbered: number;
 	stopped: boolean;
 }
 
@@ -339,7 +375,7 @@ export async function runImport(
 	const reserved = await reserveIds(store, schema, table, writers);
 	// An imported blank is blank: the values a new row starts with stay out of it.
 	const target = { ...schema, defaultTemplate: undefined };
-	const result: ImportResult = { created: 0, failed: [], kept: 0, renamed: 0, stopped: false };
+	const result: ImportResult = { created: 0, failed: [], kept: 0, renamed: 0, renumbered: 0, stopped: false };
 	const total = table.records.length;
 
 	// shortcut: each row with a two-way relation re-reads the other database, so
@@ -356,8 +392,12 @@ export async function runImport(
 		const record = table.records[i];
 		const values: Record<string, unknown> = {};
 		let kept = 0;
+		let renumbered = 0;
 		for (const { column, prop, dayFirst, end } of writers) {
-			if (prop.type === "uniqueid") continue;
+			if (prop.type === "uniqueid") {
+				if (record[column].trim() && writtenId(record[column]) !== reserved[i][prop.id]) renumbered++;
+				continue;
+			}
 			let cell = record[column];
 			if (end) {
 				const [from, to] = splitRange(cell);
@@ -375,6 +415,7 @@ export async function runImport(
 			const file = await store.createRow(target, title, { ...values, ...reserved[i] }, null);
 			result.created++;
 			result.kept += kept;
+			result.renumbered += renumbered;
 			if (title && file?.basename !== title) result.renamed++;
 		} catch (error) {
 			result.failed.push(`Line ${i + 2}: ${(error as Error).message}`);

@@ -188,7 +188,7 @@ export function renderTimeline(
 		const left = parseFloat(bar.style.left);
 		boxes.set(row.path, { left, right: left + parseFloat(bar.style.width), index });
 		const wasDragged = writable(startProp)
-			? makeEditable(ctx, view, state, {
+			? makeEditable(ctx, view, {
 					bar,
 					row,
 					dates,
@@ -204,10 +204,6 @@ export function renderTimeline(
 			if (evt.key === "Enter") openRow(ctx, row.path);
 		});
 		bar.addEventListener("contextmenu", (evt) => rowContextMenu(ctx, row.path, evt));
-		if (state.focusBar === row.path) {
-			state.focusBar = undefined;
-			bar.focus();
-		}
 	}
 
 	drawArrows(body, links, boxes, canvasWidth, ROW_HEIGHT);

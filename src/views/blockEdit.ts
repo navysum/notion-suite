@@ -1,4 +1,4 @@
-import { App, MarkdownPostProcessorContext, Notice, TFile, setIcon } from "obsidian";
+import { App, MarkdownPostProcessorContext, Notice, TFile, parseYaml, setIcon } from "obsidian";
 
 /**
  * Editing a rendered code block in place.
@@ -54,18 +54,35 @@ export function setBlockKey(source: string, key: string, value: string): string 
 	return lines.join("\n");
 }
 
+/** A top-level line of a block: a key, bare or quoted, and its colon. */
+const TOP_KEY = /^(?:"([^"\\]+)"|'([^']+)'|([^\s#:"'{}[\]&*!|>%@`,?-][^:]*?))\s*:(?:\s|$)/;
+
 /**
- * What the settings dialog wrote, plus every key of the old body it has no
- * control for. Rebuilding the block from the dialog alone used to throw away
- * hidden columns, totals and board limits each time someone pressed Save.
+ * What the settings dialog wrote, plus every key and comment of the old body it
+ * has no control for. Rebuilding the block from the dialog alone used to throw
+ * away hidden columns, totals and board limits each time someone pressed Save.
+ *
+ * Null when the old body is laid out some other way, such as on one line in
+ * braces, and so cannot be taken apart by its lines without losing something.
  */
-export function keepOtherKeys(oldBody: string, newBody: string, owned: ReadonlySet<string>): string {
+export function keepOtherKeys(
+	oldBody: string,
+	newBody: string,
+	owned: ReadonlySet<string>
+): string | null {
 	const kept: string[] = [];
-	let keeping = false;
+	let keeping: boolean | undefined;
 	for (const line of oldBody.split("\n")) {
-		const key = /^([^\s#:-][^:]*?)\s*:/.exec(line)?.[1];
-		if (key !== undefined) keeping = !owned.has(key);
-		if (keeping && line.trim()) kept.push(line);
+		if (!line.trim()) continue;
+		if (line.startsWith("#")) {
+			kept.push(line);
+			continue;
+		}
+		const match = TOP_KEY.exec(line);
+		if (match) keeping = !owned.has(match[1] ?? match[2] ?? match[3]);
+		// Deeper lines, and list entries level with their key, belong to it.
+		else if (keeping === undefined || !/^(\s|-(\s|$))/.test(line)) return null;
+		if (keeping) kept.push(line);
 	}
 	return [newBody.replace(/\n+$/, ""), ...kept].join("\n");
 }
@@ -74,62 +91,100 @@ export function fence(language: string, body: string): string {
 	return `\`\`\`${language}\n${body.replace(/\n+$/, "")}\n\`\`\``;
 }
 
+const FENCE = /^([\s>]*(?:(?:[-*+]|\d+[.)])\s+)?)(`{3,}|~{3,})\s*([^\s`{]+)/;
+
 /**
- * Overwrite the code block that produced `el` with new source.
- *
- * `getSectionInfo` is read at call time, never cached: earlier edits to the
- * note shift every line number below them.
+ * The block on the given lines, or null if they hold anything else. Obsidian
+ * can name a whole list or callout as a block's section, and its line numbers
+ * lag behind an edit made a moment ago.
  */
-export async function replaceBlock(
-	app: App,
-	ctx: MarkdownPostProcessorContext,
-	el: HTMLElement,
-	newBlock: string
-): Promise<boolean> {
-	const info = ctx.getSectionInfo(el);
-	if (!info) {
-		new Notice("Couldn't locate this block in the note — try again in reading view.");
+function blockAt(
+	lines: string[],
+	lineStart: number,
+	lineEnd: number,
+	language: string
+): { indent: string; body: string } | null {
+	const open = FENCE.exec(lines[lineStart] ?? "");
+	if (!open || open[3] !== language || lineEnd <= lineStart || lineEnd >= lines.length) return null;
+	// A quote mark is repeated on every line of the block; a list marker is not.
+	const indent = open[1].replace(/[^\s>]/g, " ");
+	const inside: string[] = [];
+	for (const line of lines.slice(lineStart + 1, lineEnd + 1).map((each) => each.replace(/\r$/, ""))) {
+		if (line.startsWith(indent)) inside.push(line.slice(indent.length));
+		else if (line.trimEnd() === indent.trimEnd()) inside.push("");
+		// Quoted some other way than the fence is, so its text cannot be told from its marks.
+		else if (indent.includes(">")) return null;
+		else inside.push(line.trimStart().padStart(Math.max(line.length - indent.length, line.trimStart().length)));
+	}
+	const closes = new RegExp(`^\\s*${open[2][0]}{${open[2].length},}\\s*$`);
+	if (inside.findIndex((line) => closes.test(line)) !== inside.length - 1) return null;
+	const body = inside.slice(0, -1);
+	const margin = Math.min(
+		...body.filter((line) => line.trim()).map((line) => line.length - line.trimStart().length)
+	);
+	return { indent, body: body.map((line) => line.slice(margin)).join("\n") };
+}
+
+/** Whether a body still reads as settings. Broken YAML would replace the view with an error. */
+function readsAsSettings(body: string): boolean {
+	try {
+		const raw = parseYaml(body) as unknown;
+		return typeof raw === "object" && raw !== null && !Array.isArray(raw);
+	} catch {
 		return false;
 	}
-	const file = app.vault.getAbstractFileByPath(ctx.sourcePath);
-	if (!(file instanceof TFile)) return false;
-
-	await app.vault.process(file, (data) =>
-		spliceLines(data, info.lineStart, info.lineEnd, newBlock)
-	);
-	return true;
 }
 
 /**
- * Rewrite a block by transforming its *current* body.
+ * Rewrite a block by transforming its *current* body. A transform that returns
+ * null, or something that is not YAML, leaves the note as it was.
  *
  * Reads the body back out of the file rather than trusting the source string
  * captured when the block was rendered: an earlier edit in this same session
  * would have made that copy stale, and writing it back would silently undo the
- * change.
+ * change. `getSectionInfo` is read at call time for the same reason: earlier
+ * edits to the note shift every line number below them.
  */
 export async function updateBlockBody(
 	app: App,
 	ctx: MarkdownPostProcessorContext,
 	el: HTMLElement,
 	language: string,
-	transform: (body: string) => string
+	transform: (body: string) => string | null
 ): Promise<boolean> {
+	const lost = "Couldn't locate this block in the note — try again in reading view.";
 	const info = ctx.getSectionInfo(el);
 	if (!info) {
-		new Notice("Couldn't locate this block in the note — try again in reading view.");
+		new Notice(lost);
 		return false;
 	}
 	const file = app.vault.getAbstractFileByPath(ctx.sourcePath);
 	if (!(file instanceof TFile)) return false;
 
+	let problem = "";
 	await app.vault.process(file, (data) => {
 		const lines = data.split("\n");
-		// The fences sit on lineStart and lineEnd; the body is what is between.
-		const body = lines.slice(info.lineStart + 1, info.lineEnd).join("\n");
-		return spliceLines(data, info.lineStart, info.lineEnd, fence(language, transform(body)));
+		const block = blockAt(lines, info.lineStart, info.lineEnd, language);
+		if (!block) {
+			problem = lost;
+			return data;
+		}
+		const next = transform(block.body);
+		if (next === null || !readsAsSettings(next)) {
+			problem = "This block's text could not be changed safely, so it was left as it is. Edit it by hand.";
+			return data;
+		}
+		const eol = lines[info.lineStart].endsWith("\r") ? "\r" : "";
+		const body = next
+			.replace(/\n+$/, "")
+			.split("\n")
+			.map((line) => (line ? block.indent + line : block.indent.trimEnd()) + eol);
+		// The fences stay as written: they may be longer, tildes, or in a list.
+		const replacement = [lines[info.lineStart], ...body, lines[info.lineEnd]].join("\n");
+		return spliceLines(data, info.lineStart, info.lineEnd, replacement);
 	});
-	return true;
+	if (problem) new Notice(problem);
+	return !problem;
 }
 
 /** The small gear that opens a block's settings. */

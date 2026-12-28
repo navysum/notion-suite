@@ -1,5 +1,5 @@
 /** Moving and resizing timeline bars, and the "Blocked by" links between them. */
-import { setIcon } from "obsidian";
+import { Notice, setIcon } from "obsidian";
 import { DatabaseRow, PropertyDef, ViewConfig } from "../types";
 import { runWrite, ViewContext } from "./context";
 import { findProperty } from "../db/query";
@@ -16,7 +16,6 @@ import {
 } from "../db/dependencies";
 import { DragPoint, enableTouchDrag } from "../utils/drag";
 import { Choice, choiceButton, saveViewSetting } from "./viewSetting";
-import { SurfaceState } from "./viewState";
 
 export interface Dates {
 	start: PropertyDef;
@@ -76,27 +75,52 @@ export function dependencyLinks(ctx: ViewContext, view: ViewConfig, dates: Dates
 	return links;
 }
 
+type Mode = "move" | "start" | "end";
+
+/** Neither end of a bar may pass the other. */
+function bounded(days: number, mode: Mode, length: number): number {
+	return mode === "start" ? Math.min(days, length) : mode === "end" ? Math.max(days, -length) : days;
+}
+
+/** The last move; the next one waits for it, so it starts from where that left the bars. */
+let turn: Promise<void> = Promise.resolve();
+
 /**
- * Move a row's start and end by whole days, and, when the view asks for it,
- * push back whatever a later end now overlaps. Writes go through `setValue`.
+ * Move a row's start, end or both by whole days, and, when the view asks for
+ * it, push back whatever a later end now overlaps.
  */
 function moveRow(
 	ctx: ViewContext,
 	view: ViewConfig,
 	row: DatabaseRow,
 	dates: Dates,
-	startDays: number,
-	endDays: number
+	days: number,
+	mode: Mode
 ): void {
-	const span = spanOf(ctx, row, dates);
-	if (!span || (!startDays && !endDays)) return;
+	const run = turn.then(() => writeMove(ctx, view, row, dates, days, mode));
+	turn = run.catch(() => undefined);
+	runWrite(ctx, "move that bar", run);
+}
 
-	const writes: Array<[string, string, string]> = [];
-	const add = (target: DatabaseRow, prop: PropertyDef | undefined, days: number) => {
-		if (!prop || !days || !writable(prop)) return;
+async function writeMove(
+	ctx: ViewContext,
+	view: ViewConfig,
+	row: DatabaseRow,
+	dates: Dates,
+	days: number,
+	mode: Mode
+): Promise<void> {
+	const span = spanOf(ctx, row, dates);
+	if (!span) return;
+	const by = bounded(days, mode, span.end.day - span.start.day);
+	const startDays = mode === "end" ? 0 : by;
+	const endDays = mode === "start" ? 0 : by;
+
+	const writes: Array<[string, string, number]> = [];
+	const add = (target: DatabaseRow, prop: PropertyDef | undefined, by: number) => {
+		if (!prop || !by || !writable(prop)) return;
 		if (writes.some(([path, id]) => path === target.path && id === prop.id)) return;
-		const value = shiftValue(rawDate(ctx, target, prop), days);
-		if (value !== null) writes.push([target.path, prop.id, value]);
+		if (readStamp(rawDate(ctx, target, prop))) writes.push([target.path, prop.id, by]);
 	};
 	add(row, dates.start, startDays);
 	add(row, dates.end, endDays);
@@ -119,13 +143,18 @@ function moveRow(
 		}
 	}
 
-	runWrite(
-		ctx,
-		"move that bar",
-		(async () => {
-			for (const [path, id, value] of writes) await ctx.store.setValue(ctx.schema, path, id, value);
-		})()
-	);
+	let done = 0;
+	try {
+		for (const [path, id, by] of writes) {
+			// From what the note holds, which the cache may not know yet.
+			await ctx.store.changeValue(ctx.schema, path, id, (held) => shiftValue(held, by) ?? held);
+			done++;
+		}
+	} catch (error) {
+		if (done === 0) throw error;
+		console.error("Notion Suite: moving bars failed part way", error);
+		new Notice(`Moved ${done} of ${writes.length} dates before stopping.`);
+	}
 }
 
 export interface EditableBar {
@@ -147,23 +176,16 @@ export interface EditableBar {
 export function makeEditable(
 	ctx: ViewContext,
 	view: ViewConfig,
-	state: SurfaceState,
 	{ bar, row, dates, length, pxPerDay, handles }: EditableBar
 ): () => boolean {
 	let dragged = false;
 	const resizable = length !== null && !!dates.end && writable(dates.end);
-	const bounded = (days: number, mode: "move" | "start" | "end") =>
-		mode === "start" ? Math.min(days, length ?? 0) : mode === "end" ? Math.max(days, -(length ?? 0)) : days;
-	const commit = (days: number, mode: "move" | "start" | "end") => {
-		const by = bounded(days, mode);
-		moveRow(ctx, view, row, dates, mode === "end" ? 0 : by, mode === "start" ? 0 : by);
-	};
 
-	const attach = (element: HTMLElement, mode: "move" | "start" | "end") => {
+	const attach = (element: HTMLElement, mode: Mode) => {
 		let origin: DragPoint = { x: 0, y: 0 };
 		const left = parseFloat(bar.style.left);
 		const width = parseFloat(bar.style.width);
-		const days = (at: DragPoint) => bounded(Math.round((at.x - origin.x) / pxPerDay), mode);
+		const days = (at: DragPoint) => bounded(Math.round((at.x - origin.x) / pxPerDay), mode, length ?? 0);
 		const preview = (by: number) => {
 			const px = by * pxPerDay;
 			bar.style.left = `${left + (mode === "end" ? 0 : px)}px`;
@@ -182,7 +204,9 @@ export function makeEditable(
 					dragged = true;
 				},
 				onMove: (_over, at) => preview(days(at)),
-				onDrop: (_over, at) => commit(days(at), mode),
+				onDrop: (_over, at) => {
+					if (days(at)) moveRow(ctx, view, row, dates, days(at), mode);
+				},
 				onEnd: () => preview(0),
 			},
 			{ mouse: true }
@@ -200,8 +224,7 @@ export function makeEditable(
 		const step = evt.key === "ArrowLeft" ? -1 : evt.key === "ArrowRight" ? 1 : 0;
 		if (!step || (evt.shiftKey && !resizable)) return;
 		evt.preventDefault();
-		state.focusBar = row.path;
-		commit(step, evt.shiftKey ? "end" : "move");
+		moveRow(ctx, view, row, dates, step, evt.shiftKey ? "end" : "move");
 	});
 	return () => dragged;
 }

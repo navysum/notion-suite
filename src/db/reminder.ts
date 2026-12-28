@@ -55,6 +55,15 @@ const MISSED_WINDOW = 30 * 24 * 3600e3;
 
 export const reminderKeyFor = (propertyId: string): string => `${propertyId}_reminder`;
 
+/** Why a row's own reminder cannot be kept, when a property has the key it needs. */
+export function reminderClash(schema: DatabaseSchema | undefined, propertyId: string): string | null {
+	const key = reminderKeyFor(propertyId);
+	const prop = schema?.properties.find((p) => p.id === key);
+	return prop
+		? `This row's reminder would be written over “${prop.name}”, which uses the key “${key}”.`
+		: null;
+}
+
 export function emptyState(): ReminderState {
 	return { shown: {}, snoozed: {} };
 }

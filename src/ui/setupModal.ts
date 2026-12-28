@@ -1,6 +1,7 @@
 import { Modal, Setting } from "obsidian";
 import type NotionForObsidian from "../main";
 import { NotionSettings, NotionSettingTab } from "../settings";
+import { folderProblem } from "../db/store";
 import { runDetached } from "../utils/async";
 import { databaseTemplates } from "./templates";
 import {
@@ -194,12 +195,9 @@ export class SetupModal extends Modal {
 		);
 
 		this.footer(() => {
-			// A dot folder is hidden from Obsidian, ".." is outside the vault, and
-			// the rest cannot be in a file name.
-			if (/(^|\/)\s*\.|[\\:*?"<>|]/.test(this.folder)) {
-				folder.setErrorMessage(
-					'A folder cannot start with a dot or contain any of \\ : * ? " < > |'
-				);
+			const problem = folderProblem(this.folder);
+			if (problem) {
+				folder.setErrorMessage(problem);
 				folderInput.focus();
 				return;
 			}

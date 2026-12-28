@@ -46,6 +46,8 @@ export function renderDatabaseView(
 	// Saving a column width redraws the view; a keyboard user stays on the edge they had.
 	const active = container.ownerDocument.activeElement;
 	const resizing = container.contains(active) ? active?.getAttribute("data-nfo-resize") : null;
+	// So does one moving a timeline bar with the arrow keys.
+	const moving = container.contains(active) ? active?.getAttribute("data-path") : null;
 	// A form is redrawn under the reader's hands; note which answer had them.
 	const focused = container.contains(active) ? (active?.getAttribute("data-form-key") ?? null) : null;
 
@@ -144,6 +146,11 @@ export function renderDatabaseView(
 	if (resizing) {
 		Array.from(container.querySelectorAll<HTMLElement>(".nfo-col-resize"))
 			.find((handle) => handle.getAttribute("data-nfo-resize") === resizing)
+			?.focus();
+	}
+	if (moving) {
+		Array.from(container.querySelectorAll<HTMLElement>(".nfo-timeline-bar"))
+			.find((bar) => bar.getAttribute("data-path") === moving)
 			?.focus();
 	}
 }

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { all, click, host, installDom, settle, texts, type } from "./dom";
-import { clickMenuItem, Component, markdownRenders, menuTitles, pressButton } from "./obsidian-stub";
+import { clickMenuItem, Component, currentModal, markdownRenders, menuTitles, pressButton } from "./obsidian-stub";
 
 installDom();
 
@@ -14,6 +14,7 @@ import { ViewContext } from "../src/views/context";
 import { parseViewBlock } from "../src/views/config";
 import { setBlockKey } from "../src/views/blockEdit";
 import { InsertViewModal } from "../src/ui/modals";
+import { WidgetPanelModal } from "../src/ui/widgetPanelModal";
 import { DatabaseStore } from "../src/db/store";
 import { slashCommands } from "../src/slash/commands";
 import { DashboardPanel, DatabaseRow, DatabaseSchema, ViewConfig, VIEW_TYPES } from "../src/types";
@@ -233,4 +234,29 @@ test("every view type can be picked, and the new ones have slash commands", () =
 			`no slash command for ${type}`
 		);
 	}
+});
+
+test("editing a form panel leaves the dashboard's own block alone", async () => {
+	const { panelEls, ctx, schema } = mount([{ type: "form" }]);
+	const leaked: unknown[] = [];
+	ctx.persistKeys = (entries) => void leaked.push(entries);
+	ctx.refresh();
+	const [panel] = panelEls();
+	click(panel.querySelector(".nfo-form-edit"));
+	type(currentModal().contentEl.querySelector(".nfo-form-title-input"), "Report a bug");
+	pressButton("Save");
+	await settle(5);
+	assert.deepEqual(leaked, []);
+	assert.equal(schema.views.find((v) => v.type === "form")?.name, "Report a bug");
+});
+
+test("a widget changed from a fixed-date countdown to another kind can be saved", () => {
+	const { schema } = mount([]);
+	let saved: Record<string, unknown> | null = null;
+	const initial = { widget: "countdown", label: "Exam", date: "2099-01-01" };
+	const modal = new WidgetPanelModal({} as never, schema, initial, (widget) => (saved = widget));
+	modal.open();
+	(modal as unknown as { kind: string }).kind = "metric";
+	pressButton("Save");
+	assert.deepEqual(saved, { widget: "metric", label: "Exam", aggregate: "count_all" });
 });

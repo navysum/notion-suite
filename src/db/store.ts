@@ -9,7 +9,7 @@ import {
 	ViewConfig,
 } from "../types";
 import { coerce } from "./value";
-import { keepTime, reminderKeyFor } from "./reminder";
+import { keepTime, reminderClash, reminderKeyFor } from "./reminder";
 import { RowResolver } from "./resolve";
 import { csvFileName, rowsToCsv } from "./csv";
 import { nextDateFor, parseRecurrence } from "./recur";
@@ -103,6 +103,15 @@ export function slugify(input: string): string {
 
 export function makeId(prefix: string): string {
 	return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** Why a folder cannot hold a database, if it cannot. */
+export function folderProblem(folder: string): string | null {
+	// A dot folder is hidden from Obsidian, ".." is outside the vault, and
+	// the rest cannot be in a file name.
+	return /(^|\/)\s*\.|[\\:*?"<>|]/.test(folder)
+		? 'A folder cannot start with a dot or contain any of \\ : * ? " < > |'
+		: null;
 }
 
 /** A title made safe to name a note with. */
@@ -347,7 +356,7 @@ export class DatabaseStore extends Events {
 	 */
 	private baseRows(schema: DatabaseSchema): DatabaseRow[] {
 		return this.folderFiles(schema.folder).map((file) => {
-			const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+			const frontmatter = this.latest(file) ?? {};
 			const values: Record<string, unknown> = {};
 			for (const prop of schema.properties) {
 				if (prop.type === "created") {
@@ -357,10 +366,10 @@ export class DatabaseStore extends Events {
 				} else if (DERIVED_TYPES.includes(prop.type)) {
 					values[prop.id] = null; // the resolver fills in the derived ones
 				} else {
-					values[prop.id] = coerce(prop, (frontmatter as Record<string, unknown>)[prop.id]);
+					values[prop.id] = coerce(prop, frontmatter[prop.id]);
 				}
 			}
-			const rawIcon = (frontmatter as Record<string, unknown>).icon;
+			const rawIcon = frontmatter.icon;
 			const row: DatabaseRow = {
 				path: file.path,
 				name: file.basename,
@@ -419,6 +428,8 @@ export class DatabaseStore extends Events {
 		return this.inTurn(async () => {
 			const file = this.getFile(rowPath);
 			if (!file) return;
+			const clash = reminderClash(this.schemaForPath(rowPath), propertyId);
+			if (clash) throw new Error(clash);
 			const key = reminderKeyFor(propertyId);
 			await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
 				if (reminder) frontmatter[key] = reminder;
@@ -510,6 +521,7 @@ export class DatabaseStore extends Events {
 					const value = resolveValue(rule, target);
 					if (value === null || value === "") delete frontmatter[rule.set];
 					else frontmatter[rule.set] = value;
+					this.remember(file, rule.set, value);
 				}
 			}
 		);
@@ -934,7 +946,8 @@ export class DatabaseStore extends Events {
 			const numbered = base.replace(/\.csv$/, ` ${counter++}.csv`);
 			path = normalizePath(folder ? `${folder}/${numbered}` : numbered);
 		}
-		await this.app.vault.create(path, rowsToCsv(rows, properties));
+		const held = (rowPath: string, key: string) => this.rawValue(rowPath, key);
+		await this.app.vault.create(path, rowsToCsv(rows, properties, held));
 		return path;
 	}
 
@@ -986,7 +999,7 @@ export class DatabaseStore extends Events {
 	}
 
 	/** Create a note under the first free name. Never writes over one that is there. */
-	private async createFree(folder: string, base: string, content: string): Promise<TFile> {
+	async createFree(folder: string, base: string, content: string): Promise<TFile> {
 		let path = normalizePath(`${folder}/${base}.md`);
 		let counter = 2;
 		for (;;) {

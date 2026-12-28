@@ -28,7 +28,7 @@ import {
 	VIEW_DIALOG_KEYS,
 } from "./ui/modals";
 import { PropertyModal } from "./ui/propertyModal";
-import { addEditButton, keepOtherKeys, replaceBlock, setBlockKey, updateBlockBody } from "./views/blockEdit";
+import { addEditButton, keepOtherKeys, setBlockKey, updateBlockBody } from "./views/blockEdit";
 import { DatabaseSchema, ViewType } from "./types";
 import { DATABASE_VIEW_TYPE, DatabaseItemView, openDatabaseTab } from "./views/databaseView";
 import { SIDEBAR_VIEW_TYPE, DatabaseSidebarView } from "./views/sidebar";
@@ -244,7 +244,7 @@ export default class NotionForObsidian extends Plugin {
 				new InsertChartModal(
 					this.app,
 					this.store,
-					(block) => void replaceBlock(this.app, ctx, el, block),
+					(_block, body) => void updateBlockBody(this.app, ctx, el, "notion-chart", () => body),
 					config
 				).open();
 			});

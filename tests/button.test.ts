@@ -252,3 +252,60 @@ test("the property dialog builds a button and its actions", async () => {
 		],
 	});
 });
+
+/** Tasks that repeat weekly when ticked. */
+function repeating(actions: ButtonAction[], files: Record<string, Record<string, unknown>>) {
+	const view = mount(actions, { files });
+	view.schema.properties.push({ id: "every", name: "Every", type: "text" });
+	view.schema.recurrence = { rule: "every", date: "when", trigger: "done" };
+	return view;
+}
+
+test("ticking a row that is already ticked does not repeat it again", async () => {
+	const view = repeating([{ type: "set", property: "done", mode: "value", value: "true" }], {
+		"Tasks/a.md": { done: false, when: "2099-01-01", every: "weekly" },
+	});
+	await view.press();
+	assert.equal(view.paths("Tasks").length, 2);
+	await view.press();
+	await view.press();
+	assert.equal(view.paths("Tasks").length, 2, view.paths("Tasks").join());
+});
+
+test("a button that sets the date and then ticks repeats from the new date", async () => {
+	const view = repeating(
+		[
+			{ type: "set", property: "when", mode: "value", value: "2099-06-01" },
+			{ type: "set", property: "stamp", mode: "value", value: "new" },
+			{ type: "set", property: "done", mode: "toggle" },
+		],
+		{ "Tasks/a.md": { done: false, when: "2099-01-01", every: "weekly", stamp: "old" } }
+	);
+	// Obsidian reads a note again some time after it was written.
+	const before = structuredClone(view.frontmatter("Tasks/a.md")!);
+	const read = view.app.metadataCache.getFileCache;
+	view.app.metadataCache.getFileCache = (file) =>
+		file.path === "Tasks/a.md" ? { frontmatter: before } : read(file);
+	await view.press();
+	const next = view.frontmatter("Tasks/a 2.md")!;
+	assert.equal(next.when, "2099-06-08");
+	assert.equal(next.stamp, "new");
+});
+
+test("a button that sets a day keeps the time of day, and now writes its own", async () => {
+	const files = () => ({ "Tasks/a.md": { when: "2026-01-01T15:30" } });
+	const fixed = mount([{ type: "set", property: "when", mode: "value", value: "2026-05-05" }], { files: files() });
+	await fixed.press();
+	assert.equal(fixed.frontmatter("Tasks/a.md")?.when, "2026-05-05T15:30");
+	const today = mount([{ type: "set", property: "when", mode: "today" }], { files: files() });
+	await today.press();
+	assert.match(String(today.frontmatter("Tasks/a.md")?.when), /^\d{4}-\d{2}-\d{2}T15:30$/);
+	const now = mount([{ type: "set", property: "when", mode: "now" }], { files: files() });
+	const stamp = () => {
+		const d = new Date();
+		return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+	};
+	const early = stamp();
+	await now.press();
+	assert.ok([early, stamp()].includes(String(now.frontmatter("Tasks/a.md")?.when).slice(11)));
+});

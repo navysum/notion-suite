@@ -283,7 +283,8 @@ export class SyncedBlocks {
 			}
 			const lead = body.match(/^\s*\n/)?.[0] ?? "";
 			const eol = data.includes("\r\n") ? "\r\n" : "\n";
-			return head + lead + (text ? text.replace(/\n/g, eol) + eol : "");
+			const gap = head && !head.endsWith("\n") ? eol : "";
+			return head + gap + lead + (text ? text.replace(/\n/g, eol) + eol : "");
 		});
 		if (!written) {
 			new Notice("The original changed while you were editing. Nothing was written over it.");
@@ -293,10 +294,8 @@ export class SyncedBlocks {
 
 	private async create(content: string): Promise<TFile> {
 		await this.store.ensureFolder(FOLDER);
-		const name = noteName(content);
-		let path = `${FOLDER}/${name}.md`;
-		for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) path = `${FOLDER}/${name} ${n}.md`;
-		return this.app.vault.create(path, `---\n${MARK}: true\n---\n${content ? `${content}\n` : ""}`);
+		const text = `---\n${MARK}: true\n---\n${content ? `${content}\n` : ""}`;
+		return this.store.createFree(FOLDER, noteName(content), text);
 	}
 
 	private onOwnLine(editor: Editor, original: TFile, from: EditorPosition, to: EditorPosition): string {

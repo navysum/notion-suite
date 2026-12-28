@@ -17,6 +17,21 @@ function delimiterOf(text: string): string {
 	return Object.keys(counts).reduce((best, each) => (counts[each] > counts[best] ? each : best), ",");
 }
 
+/**
+ * A file's text. Spreadsheets still save in the old Windows code page or in
+ * UTF-16, and reading those as UTF-8 swaps every accent for a question mark.
+ */
+export function decodeText(bytes: ArrayBuffer): string {
+	const [a, b] = new Uint8Array(bytes);
+	if (a === 0xff && b === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+	if (a === 0xfe && b === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+	try {
+		return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+	} catch {
+		return new TextDecoder("windows-1252").decode(bytes);
+	}
+}
+
 export function parseCsv(source: string): string[][] {
 	const text = source.replace(/^\uFEFF/, "");
 	const delimiter = delimiterOf(text);
@@ -65,7 +80,9 @@ export function readTable(source: string): CsvTable {
 		row.map((cell) => (/^\t[=+\-@\t\r]/.test(cell) ? cell.slice(1) : cell))
 	);
 	if (rows.length === 0) throw new Error("The file is empty.");
-	const [head, ...body] = rows;
+	const [head, ...rest] = rows;
+	// Spreadsheets pad a sheet with rows that are nothing but commas.
+	const body = rest.filter((row) => row.some((cell) => cell.trim() !== ""));
 	const headers = head.map((name, i) => name.trim() || `Column ${i + 1}`);
 	return {
 		headers,
@@ -79,16 +96,24 @@ const MONEY = "[A-Z]{0,3}[£$€¥₹₩₪₺₽₴₱฿]|CHF|zł|kr";
 const LEADING_MONEY = new RegExp(`^(-?)(?:${MONEY})`);
 const TRAILING_UNIT = new RegExp(`(?:%|${MONEY})$`);
 
+/** Whole digits in groups, as in 1.234.567. An address or a version number is not that. */
+const isGrouped = (s: string): boolean => /^-?[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)$/.test(s);
+
 export function parseNumber(text: string): number | null {
 	let s = text.replace(/\s/g, "").replace(LEADING_MONEY, "$1").replace(TRAILING_UNIT, "");
 	const dot = s.lastIndexOf(".");
 	const comma = s.lastIndexOf(",");
 	if (dot >= 0 && comma >= 0) {
 		// Whichever comes last is the decimal point.
-		s = comma > dot ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+		const point = Math.max(dot, comma);
+		const whole = s.slice(0, point);
+		// Indian amounts group by two: 12,34,567.00.
+		if (!isGrouped(whole) && !/^-?[1-9]\d?(,\d\d)+,\d{3}$/.test(whole)) return null;
+		s = `${whole.replace(/[.,]/g, "")}.${s.slice(point + 1)}`;
 	} else if (comma >= 0) {
-		s = /^-?\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, "") : s.replace(",", ".");
+		s = isGrouped(s) ? s.replace(/,/g, "") : s.replace(",", ".");
 	} else if (s.indexOf(".") !== dot) {
+		if (!isGrouped(s)) return null;
 		s = s.replace(/\./g, "");
 	}
 	return /^-?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?$/i.test(s) ? Number(s) : null;
@@ -137,10 +162,13 @@ export function parseImportDate(text: string, dayFirst = false): string | null {
 	const monthLed = s.match(/^([a-z]{3,9})\.?\s+(\d\d?),?\s+(\d{4})$/i);
 	const dayLed = s.match(/^(\d\d?)\s+([a-z]{3,9})\.?,?\s+(\d{4})$/i);
 	const numeric = s.match(/^(\d\d?)\/(\d\d?)\/(\d{4})$/);
+	const dotted = s.match(/^(\d\d?)\.(\d\d?)\.(\d{4})$/);
 	if (monthLed) {
 		day = calendarDay(Number(monthLed[3]), month(monthLed[1]), Number(monthLed[2]));
 	} else if (dayLed) {
 		day = calendarDay(Number(dayLed[3]), month(dayLed[2]), Number(dayLed[1]));
+	} else if (dotted) {
+		day = calendarDay(Number(dotted[3]), Number(dotted[2]), Number(dotted[1]));
 	} else if (numeric) {
 		const [a, b, year] = numeric.slice(1).map(Number);
 		const first = a > 12 || (b <= 12 && dayFirst);

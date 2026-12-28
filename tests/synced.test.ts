@@ -85,7 +85,7 @@ function vault(initial: Record<string, string>) {
 		metadataCache: {
 			getFirstLinkpathDest: (link: string) => (contents.has(`${link}.md`) ? handle(`${link}.md`) : null),
 			getFileCache: (file: TFile) => ({
-				frontmatter: contents.get(file.path)?.startsWith(HEAD) ? { "notion-synced": true } : undefined,
+				frontmatter: contents.get(file.path)?.startsWith(HEAD.trimEnd()) ? { "notion-synced": true } : undefined,
 			}),
 		},
 		workspace: {
@@ -353,4 +353,28 @@ test("copies that appear later are decorated, and again after Obsidian redraws o
 	await settle(5);
 	assert.ok(embed.querySelector(".nfo-synced"));
 	stop();
+});
+
+test("an original that is only frontmatter gets its text on a new line", async () => {
+	const v = vault({ [ORIGINAL]: HEAD.trimEnd(), "A.md": "![[Synced blocks/Hours]]" });
+	const embed = v.copy("A.md");
+	v.synced.decorate(embed);
+	await edit(embed, "hello");
+	click(button(embed, "Save"));
+	await settle(5);
+	assert.equal(v.contents.get(ORIGINAL), `${HEAD}hello\n`);
+});
+
+test("a new original steps round a name that differs only in case", async () => {
+	const v = vault({ "Synced blocks/hours.md": "theirs" });
+	const make = v.app.vault.create;
+	v.app.vault.create = async (path: string, data: string) => {
+		if ([...v.contents.keys()].some((each) => each.toLowerCase() === path.toLowerCase())) {
+			throw new Error("File already exists.");
+		}
+		return make(path, data);
+	};
+	const file = await (v.synced as unknown as { create(text: string): Promise<TFile> }).create("Hours");
+	assert.equal(file.path, "Synced blocks/Hours 2.md");
+	assert.equal(v.contents.get("Synced blocks/hours.md"), "theirs");
 });

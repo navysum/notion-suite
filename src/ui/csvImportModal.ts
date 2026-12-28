@@ -1,7 +1,7 @@
 import { App, Modal, Notice, Setting, normalizePath } from "obsidian";
-import { DatabaseStore, DERIVED_TYPES } from "../db/store";
+import { DatabaseStore, DERIVED_TYPES, folderProblem } from "../db/store";
 import { DatabaseSchema, PROPERTY_TYPES, PROPERTY_TYPE_LABELS, PropertyType } from "../types";
-import { CsvTable, readTable } from "../db/csvParse";
+import { CsvTable, decodeText, readTable } from "../db/csvParse";
 import { ColumnPlan, ImportPlan, planImport, runImport } from "../db/csvImport";
 import { runDetached } from "../utils/async";
 
@@ -67,7 +67,7 @@ export class CsvImportModal extends Modal {
 		this.errorEl.setText("");
 		this.table = null;
 		try {
-			const table = readTable(await file.text());
+			const table = readTable(decodeText(await file.arrayBuffer()));
 			if (table.records.length === 0) throw new Error("The file has a header and no rows.");
 			this.table = table;
 			// Notion adds a long id to the names of the files it exports.
@@ -244,10 +244,22 @@ export class CsvImportModal extends Modal {
 		const name = this.name.trim();
 		if (!name) throw new Error("Give the new database a name.");
 		const folder = normalizePath(this.folder.trim() || name);
+		const problem = folderProblem(folder);
+		if (problem) throw new Error(problem);
 		const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 		const clash = this.store.all().find((s) => same(s.name, name) || same(s.folder, folder));
 		if (clash) throw new Error(`“${clash.name}” already uses that name or folder.`);
-		return this.store.createDatabase({ name, folder, properties: [] });
+		// In lower case: most disks treat "tasks" and "Tasks" as one folder.
+		const root = folder === "/" ? "" : `${folder.toLowerCase()}/`;
+		if (this.app.vault.getMarkdownFiles().some((file) => file.path.toLowerCase().startsWith(root))) {
+			throw new Error(`“${folder}” already holds notes, which would become rows too. Choose another folder.`);
+		}
+		try {
+			return await this.store.createDatabase({ name, folder, properties: [] });
+		} finally {
+			// Whatever fails from here on, trying again carries on in this database.
+			this.destination = this.store.all().find((s) => s.folder === folder)?.id ?? "";
+		}
 	}
 
 	private async run(): Promise<void> {
@@ -266,6 +278,7 @@ export class CsvImportModal extends Modal {
 			const report = [`Imported ${result.created} rows into ${schema.name}.`];
 			if (result.stopped) report.push("Stopped early; the rows already made are kept.");
 			if (result.renamed) report.push(`${result.renamed} got a different file name.`);
+			if (result.renumbered) report.push(`${result.renumbered} ids were taken or not a number, and got a new one.`);
 			if (result.kept) report.push(`${result.kept} values did not fit their column and were kept as text.`);
 			if (result.failed.length) {
 				console.error("Notion Suite: rows that were not imported", result.failed);
@@ -277,6 +290,7 @@ export class CsvImportModal extends Modal {
 			console.error("Notion Suite: import failed", error);
 			this.errorEl.setText((error as Error).message);
 			this.running = false;
+			this.draw();
 		}
 	}
 }

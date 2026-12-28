@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { all, click, host, installDom, settle } from "./dom";
-import { clickMenuItem, menuTitles } from "./obsidian-stub";
+import { clickMenuItem, menuTitles, Notice } from "./obsidian-stub";
 
 installDom();
 
@@ -132,6 +132,8 @@ function mount(raw: Raw = chain(), view: Partial<ViewConfig> = {}) {
 	const writes: string[] = [];
 	const opened: string[] = [];
 	const persisted: Array<[string, string]> = [];
+	/** Called before every write; throw from it to fail that one. */
+	const failing: { next?: () => void } = {};
 	const path = (name: string) => `Plan/${name}.md`;
 	const nameOf = (p: string) => p.slice(5, -3);
 	const rows = (): DatabaseRow[] =>
@@ -164,10 +166,12 @@ function mount(raw: Raw = chain(), view: Partial<ViewConfig> = {}) {
 			getFile: (p: string) => (opened.push(p), null),
 			optionFor: () => undefined,
 			rawValue: (p: string, key: string) => raw[nameOf(p)]?.[key],
-			setValue: (_s: unknown, p: string, key: string, value: unknown) => {
+			changeValue: async (_s: unknown, p: string, key: string, change: (held: unknown) => unknown) => {
+				await failing.next?.();
+				const value = change(raw[nameOf(p)][key]);
 				writes.push(`${nameOf(p)}.${key}=${String(value)}`);
 				raw[nameOf(p)][key] = value;
-				return Promise.resolve();
+				return value;
 			},
 		} as unknown as DatabaseStore,
 		schema,
@@ -178,7 +182,7 @@ function mount(raw: Raw = chain(), view: Partial<ViewConfig> = {}) {
 	renderDatabaseView(container, ctx, config);
 	const bar = (name: string) =>
 		container.querySelector<HTMLElement>(`.nfo-timeline-bar[data-path="${path(name)}"]`)!;
-	return { container, writes, opened, persisted, raw, bar, config, ctx };
+	return { container, writes, opened, persisted, raw, bar, config, ctx, failing };
 }
 
 function pointer(el: Element | Document, type: string, x = 0, pointerType = "mouse") {
@@ -331,4 +335,53 @@ test("blocked_by and shift parse, and the settings dialog writes them back", () 
 test("a date written out in words can still be moved", () => {
 	assert.equal(shiftValue("10 March 2026", 2), "2026-03-12");
 	assert.equal(readStamp("10 March 2026")?.day, readStamp("2026-03-10")?.day);
+});
+
+function press(target: Element, init: Record<string, unknown>): void {
+	target.dispatchEvent(Object.assign(new Event("keydown", { bubbles: true, cancelable: true }), init));
+}
+
+test("two quick arrow presses move a bar two days", async () => {
+	const { bar, raw } = mount();
+	const pressed = bar("Design");
+	press(pressed, { key: "ArrowRight" });
+	press(pressed, { key: "ArrowRight" });
+	await settle(20);
+	assert.deepEqual(raw.Design, { start: "2026-03-04", end: "2026-03-06" });
+});
+
+test("a move that fails part way says how far it got", async () => {
+	const { bar, failing, writes } = mount(chain(), { shiftDependents: true });
+	let left = 3;
+	failing.next = () => {
+		if (left-- === 0) throw new Error("locked");
+	};
+	Notice.shown.length = 0;
+	await drag(bar("Design"), 3);
+	assert.equal(writes.length, 3);
+	assert.deepEqual(Notice.shown.map((n) => n.message), ["Moved 3 of 5 dates before stopping."]);
+
+	failing.next = () => {
+		throw new Error("locked");
+	};
+	Notice.shown.length = 0;
+	await drag(bar("Design"), 1);
+	assert.match(Notice.shown.map((n) => n.message).join(), /not changed/);
+
+	failing.next = undefined;
+	writes.length = 0;
+	await drag(bar("Ship"), 1);
+	assert.equal(writes.length, 1, "a failed move blocked the next one");
+});
+
+test("a bar moved from the keyboard keeps the focus however often it is redrawn", async () => {
+	const { bar, ctx } = mount();
+	const focused = () => document.activeElement?.getAttribute("data-path");
+	bar("Design").focus();
+	press(bar("Design"), { key: "ArrowRight" });
+	await settle(10);
+	assert.equal(focused(), "Plan/Design.md");
+	// The store's own change event draws the view again a moment later.
+	ctx.refresh();
+	assert.equal(focused(), "Plan/Design.md");
 });

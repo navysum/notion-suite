@@ -146,11 +146,12 @@ export class BasesBoardView extends BasesView {
 		const schema = this.database();
 		const row = schema ? await this.store.newRow(schema) : null;
 		let created: TFile | undefined;
+		let written: Record<string, unknown> = {};
 		const listener = row
 			? this.app.vault.on("create", (file) => {
-					if (file instanceof TFile && this.store.schemaForPath(file.path) === schema) {
-						created = file;
-					}
+					// Only the first: a note that sync brings in after it is not this card.
+					if (created || !(file instanceof TFile)) return;
+					if (this.store.schemaForPath(file.path) === schema) created = file;
 				})
 			: null;
 		try {
@@ -163,13 +164,14 @@ export class BasesBoardView extends BasesView {
 				// A row created in a column belongs in that column.
 				if (key && label) frontmatter[key] = label;
 				else if (key) delete frontmatter[key];
+				written = { ...frontmatter };
 			});
 		} finally {
 			if (listener) this.app.vault.offref(listener);
 		}
 		if (!schema || !row || !created) return;
 		if (row.body) await this.app.vault.process(created, (data) => `${data.trimEnd()}\n\n${row.body}`);
-		await this.store.linkNewRow(schema, created, row.frontmatter);
+		await this.store.linkNewRow(schema, created, written);
 	}
 
 	private drawCard(list: HTMLElement, entry: BasesEntry, key: string | null): void {

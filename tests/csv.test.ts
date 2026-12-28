@@ -70,3 +70,14 @@ test("a database name that is not a legal file name is cleaned up", () => {
 test("an empty database still exports a usable file", () => {
 	assert.equal(rowsToCsv([], properties).split("\n").length, 2);
 });
+
+test("a date goes out as the note holds it, with its time of day", () => {
+	const due: PropertyDef[] = [{ id: "due", name: "Due", type: "date" }];
+	const held: Record<string, unknown> = { "a.md": "2026-03-14T15:30", "b.md": "2026-03-14", "c.md": "soon" };
+	const csv = rowsToCsv(
+		[row("a", { due: "2026-03-14" }), row("b", { due: "2026-03-14" }), row("c", { due: "" }), row("d", { due: "" })],
+		due,
+		(path) => held[path]
+	);
+	assert.deepEqual(csv.trim().split("\n").slice(1), ["a,2026-03-14T15:30", "b,2026-03-14", "c,soon", "d,"]);
+});

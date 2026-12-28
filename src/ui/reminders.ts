@@ -9,6 +9,7 @@ import {
 	Reminder,
 	ReminderState,
 	ReminderUnit,
+	reminderClash,
 	reminderKeyFor,
 	renameReminders,
 	takeDue,
@@ -312,6 +313,11 @@ export class ReminderModal extends Modal {
 					.onClick(() => {
 						if (time.value && !date.value) {
 							new Notice("Pick a date for that time.");
+							return;
+						}
+						const clash = reminderClash(this.schema, prop.id);
+						if (clash && reminder !== (own ? formatReminder(own) : "")) {
+							new Notice(clash);
 							return;
 						}
 						runDetached("save that reminder", async () => {

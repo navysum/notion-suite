@@ -6,19 +6,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { all, click, host, installDom, texts } from "./dom";
-import { clickMenuItem, currentModal, dismissModal, menuTitles, openMenus, openModals, pressButton } from "obsidian";
+import { clickMenuItem, currentModal, dismissModal, menuTitles, openMenus, openModals, pressButton, notices, TFile } from "obsidian";
 
 installDom();
 
 import { renderDatabaseView } from "../src/views/renderer";
 import { ViewContext } from "../src/views/context";
 import { DatabaseItemView } from "../src/views/databaseView";
-import { parseViewBlock, colorRulesValue } from "../src/views/config";
+import { parseChartBlock, parseViewBlock, colorRulesValue } from "../src/views/config";
 import { setBlockKey } from "../src/views/blockEdit";
 import { rowColors } from "../src/views/ruleColors";
 import { ColorRulesModal } from "../src/ui/colorRulesModal";
-import { InsertViewModal, VIEW_DIALOG_KEYS } from "../src/ui/modals";
-import { keepOtherKeys } from "../src/views/blockEdit";
+import { InsertChartModal, InsertViewModal, VIEW_DIALOG_KEYS } from "../src/ui/modals";
+import { keepOtherKeys, updateBlockBody } from "../src/views/blockEdit";
 import { FilterBuilder } from "../src/ui/filterBuilder";
 import { applyFilter } from "../src/db/query";
 import { createInlineRow } from "../src/views/table";
@@ -502,7 +502,7 @@ test("saving view settings keeps every setting the dialog has no control for", (
 	const store = { all: () => [schema], get: () => schema } as unknown as DatabaseStore;
 	new InsertViewModal({} as never, store, (_block, next) => (body = next), { ...before, filter: undefined }).open();
 	pressButton("Save");
-	const saved = keepOtherKeys(old, body, VIEW_DIALOG_KEYS);
+	const saved = keepOtherKeys(old, body, VIEW_DIALOG_KEYS)!;
 	const after = parseViewBlock(saved).config!;
 	for (const key of ["hiddenProperties", "calculate", "collapsedGroups", "limits", "limitMode", "subGroupBy", "wrap", "freeze", "colorRules"] as const) {
 		assert.ok(before[key] !== undefined, `the example block has no ${key}`);
@@ -535,6 +535,145 @@ test("a new row under 'Due is today' gets today's date, not the word", async () 
 		},
 		refresh: () => undefined,
 	} as unknown as ViewContext;
-	await createInlineRow(ctx, view({ filter: rule("red when Due is today").filter }));
-	assert.equal(seeded.due, day(0));
+	for (const word of ["today", "Today"]) {
+		await createInlineRow(ctx, view({ filter: rule(`red when Due is ${word}`).filter }));
+		assert.equal(seeded.due, day(0), word);
+	}
+});
+
+/* ------------------------------------------- the settings dialog and the block */
+
+/** Open a block's settings, change some, save, and give the new body. */
+function resave(old: string, change: { viewType?: string } = {}): string {
+	const schema = makeSchema();
+	const store = { all: () => [schema], get: () => schema } as unknown as DatabaseStore;
+	let body = "";
+	openModals.length = 0;
+	const modal = new InsertViewModal({} as never, store, (_block, next) => (body = next), parseViewBlock(old).config!);
+	modal.open();
+	Object.assign(modal, change);
+	pressButton("Save");
+	return keepOtherKeys(old, body, VIEW_DIALOG_KEYS)!;
+}
+
+test("saving a view under another type keeps what the dialog no longer shows", () => {
+	const panels = 'panels: [{"type":"list"}]';
+	const old = `database: Tasks\nview: dashboard\n${panels}\nblocked_by: rel\nshift: true\nlocation: note\nstart: due\nend: due\ngroup: status`;
+	const saved = resave(old, { viewType: "gallery" });
+	const after = parseViewBlock(saved).config!;
+	assert.equal(after.type, "gallery");
+	assert.deepEqual(after.panels, [{ type: "list" }]);
+	assert.equal(after.blockedBy, "rel");
+	assert.equal(after.shiftDependents, true);
+	assert.equal(after.locationProperty, "note");
+	assert.equal(after.timelineStart, "due");
+	assert.equal(after.timelineEnd, "due");
+	assert.equal(after.groupBy, "status");
+});
+
+test("a board keeps its date buckets, and a timeline the date it was given", () => {
+	assert.match(resave("database: Tasks\nview: board\ngroup: due\nbuckets: true"), /^buckets: true$/m);
+	const schema = makeSchema();
+	schema.properties.push({ id: "when", name: "When", type: "date" });
+	const store = { all: () => [schema], get: () => schema } as unknown as DatabaseStore;
+	let body = "";
+	openModals.length = 0;
+	const config = parseViewBlock("database: Tasks\nview: timeline\ndate: when").config!;
+	new InsertViewModal({} as never, store, (_block, next) => (body = next), config).open();
+	pressButton("Save");
+	assert.match(body, /^start: when$/m);
+});
+
+test("text that bare YAML would misread is quoted by both dialogs", () => {
+	const schema = { ...makeSchema(), name: "Bugs: new" };
+	const store = { all: () => [schema], get: () => schema } as unknown as DatabaseStore;
+	let body = "";
+	openModals.length = 0;
+	const config = { ...view({ name: "Open: #1", type: "table" }), databaseId: schema.name };
+	new InsertViewModal({} as never, store, (_block, next) => (body = next), config).open();
+	pressButton("Save");
+	assert.match(body, /^title: "Open: #1"$/m);
+	assert.match(body, /^database: "Bugs: new"$/m);
+
+	const chart = parseChartBlock('database: Tasks\ngroup: status\ntitle: "Bugs: new"').config!;
+	openModals.length = 0;
+	new InsertChartModal({} as never, store, (_block, next) => (body = next), chart).open();
+	pressButton("Save");
+	assert.match(body, /^title: "Bugs: new"$/m);
+});
+
+test("the parts of a block that cannot be told apart stop the save", () => {
+	const owned = new Set(["database", "view", "title"]);
+	const keep = (old: string) => keepOtherKeys(old, "database: Tasks\nview: list", owned);
+	const head = "database: Tasks\nview: list";
+	assert.equal(keep('"title": Old\n"hide": [Due]'), `${head}\n"hide": [Due]`);
+	assert.equal(keep("# mine\nview: board\nhide:\n- Due"), `${head}\n# mine\nhide:\n- Due`);
+	assert.equal(keep("{database: Tasks, hide: [Due]}"), null);
+	assert.equal(keep("  hide: [Due]"), null);
+	assert.equal(keep("database: Tasks\nhide: [\n  Due\n]"), null);
+});
+
+/** Run one edit on a note, with Obsidian naming the given lines as the block. */
+async function editBlock(
+	text: string,
+	from: number,
+	to: number,
+	change: (body: string) => string | null = (body) => setBlockKey(body, "view", "list")
+) {
+	const file = Object.assign(new TFile(), { path: "N.md" });
+	let after = text;
+	const app = {
+		vault: {
+			getAbstractFileByPath: () => file,
+			process: async (_file: TFile, work: (data: string) => string) => void (after = work(text)),
+		},
+	};
+	const ctx = { sourcePath: "N.md", getSectionInfo: () => ({ text, lineStart: from, lineEnd: to }) };
+	notices.length = 0;
+	const ok = await updateBlockBody(app as never, ctx as never, host(), "notion-db", change);
+	return { ok, after, said: notices.join() };
+}
+
+test("a block is rewritten in place whatever its fence looks like", async () => {
+	for (const [before, want] of [
+		["a\n```notion-db\ndatabase: T\nview: board\n```\nb", "a\n```notion-db\ndatabase: T\nview: list\n```\nb"],
+		["a\n~~~~ notion-db\ndatabase: T\nview: board\n~~~~\nb", "a\n~~~~ notion-db\ndatabase: T\nview: list\n~~~~\nb"],
+		["a\n- ````notion-db\n  database: T\n  view: board\n  ````\nb", "a\n- ````notion-db\n  database: T\n  view: list\n  ````\nb"],
+		["a\n> ```notion-db\n> database: T\n> view: board\n> ```\nb", "a\n> ```notion-db\n> database: T\n> view: list\n> ```\nb"],
+		["a\r\n```notion-db\r\ndatabase: T\r\nview: board\r\n```\r\nb", "a\r\n```notion-db\r\ndatabase: T\r\nview: list\r\n```\r\nb"],
+		["a\n```notion-db\n  database: T\n  view: board\n```\nb", "a\n```notion-db\ndatabase: T\nview: list\n```\nb"],
+	]) {
+		const { ok, after, said } = await editBlock(before, 1, 4);
+		assert.equal(after, want);
+		assert.equal(ok, true);
+		assert.equal(said, "");
+	}
+});
+
+test("lines that are not this block are left alone, and the user is told", async () => {
+	const block = "```notion-db\ndatabase: T\nview: board\n```";
+	for (const [text, from, to] of [
+		[`one\n${block}\ntwo`, 0, 3],
+		[`one\n${block}\ntwo`, 1, 5],
+		[`one\n${block}\ntwo`, 1, 9],
+		[`${block}\n\n${block}`, 0, 8],
+		["```notion-chart\ndatabase: T\n```", 0, 2],
+		["- item\n- item\n- item", 0, 2],
+		["> ```notion-db\ndatabase: T\n> ```", 0, 2],
+	] as [string, number, number][]) {
+		const { ok, after, said } = await editBlock(text, from, to);
+		assert.equal(after, text);
+		assert.equal(ok, false);
+		assert.match(said, /Couldn't locate this block/);
+	}
+});
+
+test("an edit that would leave broken or missing settings is not written", async () => {
+	const text = "```notion-db\n{database: T, hide: [a]}\n```";
+	const refused = await editBlock(text, 0, 2, (old) => keepOtherKeys(old, "database: T", new Set(["database"])));
+	assert.equal(refused.after, text);
+	assert.match(refused.said, /could not be changed safely/);
+	const broken = await editBlock('```notion-db\n{"database": "T"}\n```', 0, 2);
+	assert.equal(broken.ok, false);
+	assert.match(broken.after, /^```notion-db\n\{"database": "T"\}\n```$/);
 });

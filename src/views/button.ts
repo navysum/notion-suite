@@ -3,6 +3,8 @@ import { DatabaseRow, PropertyDef } from "../types";
 import { ButtonAction, buttonValue, reachesPast, safeLink } from "../db/button";
 import { DERIVED_TYPES } from "../db/store";
 import { findProperty } from "../db/query";
+import { keepTime } from "../db/reminder";
+import { coerce } from "../db/value";
 import { indexLinks, linkFor } from "../db/relations";
 import { confirm } from "../ui/confirmModal";
 import { runDetached } from "../utils/async";
@@ -94,13 +96,17 @@ async function runAction(ctx: ViewContext, row: DatabaseRow, action: ButtonActio
 				throw new Error(`${prop.name} cannot be set.`);
 			}
 			if (!store.getFile(row.path)) throw new Error("This row's note is gone.");
-			const value = await store.changeValue(schema, row.path, prop.id, (previous) =>
-				buttonValue(prop, action, previous)
-			);
+			let before: unknown;
+			const value = await store.changeValue(schema, row.path, prop.id, (previous) => {
+				before = previous;
+				const next = buttonValue(prop, action, previous);
+				return prop.type === "date" ? keepTime(previous, next) : next;
+			});
 			if (prop.type === "select" || prop.type === "multiselect") {
 				for (const name of asList(value)) await store.ensureOption(schema.id, prop.id, name);
 			}
-			await store.repeatIfDue(schema, row.path, prop.id, value);
+			// A row that was already ticked off has had its next one.
+			if (value !== coerce(prop, before)) await store.repeatIfDue(schema, row.path, prop.id, value);
 			return;
 		}
 		case "create": {

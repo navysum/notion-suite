@@ -58,6 +58,9 @@ export function parseYaml(source: string): unknown {
 			continue;
 		}
 
+		// A map in braces cannot stand beside keys of its own.
+		if (/^[{}]/.test(line)) throw new Error("Unexpected flow map");
+
 		const pair = line.match(/^([A-Za-z0-9_ -]+):\s*(.*)$/);
 		if (!pair) continue;
 		flush();

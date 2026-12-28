@@ -90,6 +90,7 @@ export function fakeVault(
 				for (const listener of listeners) listener(file);
 				return file;
 			},
+			getMarkdownFiles: () => [...notes.keys()].filter((p) => p.endsWith(".md")).map(fileAt),
 			read: async (file: TFile) => serialise(notes.get(file.path)!),
 			process: async (file: TFile, change: (data: string) => string) => {
 				notes.set(file.path, parse(change(serialise(notes.get(file.path)!))));

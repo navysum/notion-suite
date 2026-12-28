@@ -204,6 +204,12 @@ export class NewDatabaseModal extends Modal {
 	}
 }
 
+/** Text as YAML reads it back: bare where that is safe, in quotes where it is not. */
+function yamlText(text: string): string {
+	const safe = /^[\p{L}(]/u.test(text) && !/:(\s|$)|\s#|^(true|false|null)$/i.test(text);
+	return safe ? text : JSON.stringify(text);
+}
+
 /** Every spelling of the keys the dialog below writes. Any other key in a block is left as it is. */
 export const VIEW_DIALOG_KEYS: ReadonlySet<string> = new Set([
 	"database", "db", "source", "view", "type", "group", "groupBy", "group_by", "buckets", "date", "start", "timelineStart",
@@ -304,8 +310,14 @@ export class InsertViewModal extends Modal {
 				for (const schema of databases) dropdown.addOption(schema.id, schema.name);
 				dropdown.setValue(this.schema!.id).onChange((value) => {
 					this.schema = this.store.get(value) ?? null;
+					// Property ids do not carry across databases.
 					this.groupBy = "";
 					this.dateProperty = "";
+					this.timelineStart = "";
+					this.timelineEnd = "";
+					this.blockedBy = "";
+					this.locationProperty = "";
+					this.coverProperty = "";
 					this.questions = undefined;
 					rebuild();
 				});
@@ -434,7 +446,7 @@ export class InsertViewModal extends Modal {
 			const dates = schema.properties.filter((p) =>
 				["date", "created", "updated"].includes(p.type)
 			);
-			this.timelineStart = this.timelineStart || dates[0]?.id || "";
+			this.timelineStart = this.timelineStart || this.dateProperty || dates[0]?.id || "";
 			new Setting(parent)
 				.setName("Start date")
 				.setDesc("Where each bar begins.")
@@ -574,29 +586,20 @@ export class InsertViewModal extends Modal {
 	private buildBody(): string {
 		const schema = this.schema;
 		if (!schema) return "";
-		const lines = [`database: ${schema.name}`, `view: ${this.viewType}`];
-		if ((this.viewType === "board" || this.viewType === "table") && this.groupBy) {
-			lines.push(`group: ${this.groupBy}`);
-			if (this.viewType === "table" && this.dateBuckets) lines.push("buckets: true");
+		const lines = [`database: ${yamlText(schema.name)}`, `view: ${this.viewType}`];
+		// Written whatever the view, so switching away and back loses nothing.
+		if (this.groupBy) lines.push(`group: ${this.groupBy}`);
+		if (this.dateBuckets) lines.push("buckets: true");
+		if (this.dateProperty) lines.push(`date: ${this.dateProperty}`);
+		if (this.timelineStart) lines.push(`start: ${this.timelineStart}`);
+		if (this.timelineEnd) lines.push(`end: ${this.timelineEnd}`);
+		if (this.timelineScale && this.timelineScale !== "day") {
+			lines.push(`scale: ${this.timelineScale}`);
 		}
-		if ((this.viewType === "calendar" || this.viewType === "feed") && this.dateProperty) {
-			lines.push(`date: ${this.dateProperty}`);
-		}
-		if (this.viewType === "timeline") {
-			if (this.timelineStart) lines.push(`start: ${this.timelineStart}`);
-			if (this.timelineEnd) lines.push(`end: ${this.timelineEnd}`);
-			if (this.timelineScale && this.timelineScale !== "day") {
-				lines.push(`scale: ${this.timelineScale}`);
-			}
-			if (this.blockedBy) lines.push(`blocked_by: ${this.blockedBy}`);
-			if (this.shiftDependents) lines.push("shift: true");
-		}
-		if (this.viewType === "map" && this.locationProperty) {
-			lines.push(`location: ${this.locationProperty}`);
-		}
-		if (this.viewType === "dashboard" && this.panels?.length) {
-			lines.push(`panels: ${JSON.stringify(this.panels)}`);
-		}
+		if (this.blockedBy) lines.push(`blocked_by: ${this.blockedBy}`);
+		if (this.shiftDependents) lines.push("shift: true");
+		if (this.locationProperty) lines.push(`location: ${this.locationProperty}`);
+		if (this.panels?.length) lines.push(`panels: ${JSON.stringify(this.panels)}`);
 		if (this.coverProperty) lines.push(`cover: ${this.coverProperty}`);
 		if (this.cardSize) lines.push(`size: ${this.cardSize}`);
 
@@ -606,17 +609,17 @@ export class InsertViewModal extends Modal {
 			.filter(Boolean);
 		if (filters.length > 0) {
 			lines.push("filter:");
-			for (const rule of filters) lines.push(`  - ${rule}`);
+			for (const rule of filters) lines.push(`  - ${yamlText(rule)}`);
 		}
 
 		const sorts = this.sort
 			.split("\n")
 			.map((line) => line.trim())
 			.filter(Boolean);
-		if (sorts.length === 1) lines.push(`sort: ${sorts[0]}`);
+		if (sorts.length === 1) lines.push(`sort: ${yamlText(sorts[0])}`);
 		else if (sorts.length > 1) {
 			lines.push("sort:");
-			for (const rule of sorts) lines.push(`  - ${rule}`);
+			for (const rule of sorts) lines.push(`  - ${yamlText(rule)}`);
 		}
 
 		const properties = this.properties
@@ -625,12 +628,11 @@ export class InsertViewModal extends Modal {
 			.filter(Boolean);
 		if (properties.length > 0) lines.push(`properties: [${properties.join(", ")}]`);
 		if (this.limit) lines.push(`limit: ${this.limit}`);
-		// Written whatever the view, so switching away and back loses nothing.
 		if (this.description) lines.push(`description: ${JSON.stringify(this.description)}`);
 		if (this.questions) lines.push(`questions: ${JSON.stringify(this.questions)}`);
 		const title = this.title.trim();
-		// A form's title is free text, which bare YAML would not survive.
-		if (title) lines.push(`title: ${this.viewType === "form" ? JSON.stringify(title) : title}`);
+		// Free text, which bare YAML would not survive.
+		if (title) lines.push(`title: ${JSON.stringify(title)}`);
 
 		return lines.join("\n");
 	}
@@ -678,7 +680,7 @@ export class InsertChartModal extends Modal {
 	constructor(
 		app: App,
 		private store: DatabaseStore,
-		private onInsert: (block: string) => void,
+		private onInsert: (block: string, body: string) => void,
 		initial?: ChartConfig,
 		/** Preselected for a new chart. */
 		database?: DatabaseSchema
@@ -750,7 +752,8 @@ export class InsertChartModal extends Modal {
 				.setButtonText(this.isEdit ? "Save" : "Insert")
 				.setCta()
 				.onClick(() => {
-					this.onInsert(this.buildBlock());
+					const body = this.buildBody();
+					this.onInsert(`${fence("notion-chart", body)}\n`, body);
 					this.close();
 				})
 		);
@@ -952,11 +955,11 @@ export class InsertChartModal extends Modal {
 	}
 
 	/** Emit only what differs from the defaults, so the block stays readable. */
-	private buildBlock(): string {
+	private buildBody(): string {
 		const schema = this.schema;
 		if (!schema) return "";
 		const lines = [
-			`database: ${schema.name}`,
+			`database: ${yamlText(schema.name)}`,
 			`chart: ${this.kind}`,
 			`group: ${this.groupBy}`,
 			`aggregate: ${this.aggregation}`,
@@ -973,17 +976,17 @@ export class InsertChartModal extends Modal {
 			.filter(Boolean);
 		if (filters.length > 0) {
 			lines.push("filter:");
-			for (const rule of filters) lines.push(`  - ${rule}`);
+			for (const rule of filters) lines.push(`  - ${yamlText(rule)}`);
 		}
 
 		if (this.sort && this.sort !== "value_desc") lines.push(`sort: ${this.sort}`);
 		if (this.limit) lines.push(`limit: ${this.limit}`);
-		if (this.title.trim()) lines.push(`title: ${this.title.trim()}`);
+		if (this.title.trim()) lines.push(`title: ${JSON.stringify(this.title.trim())}`);
 		if (this.height) lines.push(`height: ${this.height}`);
 		if (!this.showLegend) lines.push("legend: false");
 		if (!this.showValues) lines.push("values: false");
 
-		return `${fence("notion-chart", lines.join("\n"))}\n`;
+		return lines.join("\n");
 	}
 }
 

@@ -60,8 +60,6 @@ export interface SurfaceState {
 	shownFor?: string;
 	/** Unloads whatever the last render started. Run before the next one. */
 	cleanup?: () => void;
-	/** Timeline bar to focus again once a keyboard move has redrawn it. */
-	focusBar?: string;
 	/** Where a map has been moved to. Unset while it is fitting its pins. */
 	camera?: Camera;
 	/** A dashboard's panel elements, kept so their own state survives a redraw. */

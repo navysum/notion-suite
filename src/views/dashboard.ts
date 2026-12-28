@@ -164,6 +164,7 @@ function renderPanel(host: HTMLElement, ctx: ViewContext, content: Content): voi
 		embedded: true,
 		// A panel must not write its own settings into the dashboard's block.
 		persistKey: undefined,
+		persistKeys: undefined,
 		requestEdit: undefined,
 		refresh: () => renderDatabaseView(host, inner, view),
 	};

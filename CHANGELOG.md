@@ -34,7 +34,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - CSV export writes numbers in full rather than as displayed, so an exported file
-  can be imported again without losing anything.
+  can be imported again without losing anything. Dates are written as the note holds
+  them, with their time of day.
 
 - "Set up an example database and page" no longer makes a second Tasks database, or
   uses a folder that is already there.
@@ -44,7 +45,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **The "Next due" countdown on the start page never found a date.** It named the
   due property in the wrong place. Pages made before this can be fixed by changing
   `date: due` to `date_property: due` in that block.
-- Saving a view's settings no longer drops its hidden columns, totals or board limits.
+- Saving a view's settings no longer drops its hidden columns, totals or board limits,
+  nor what belongs to another type of view when you switch type.
+- **Changing a view or chart in a note never writes over other text.** If the block is
+  not where Obsidian says it is, or its settings cannot be changed safely, the note is
+  left alone and you are told. A block in a list or with a longer fence keeps its shape.
+- A title or database name such as `Bugs: new` no longer breaks the block it is saved in.
 - A row made with no values no longer starts with a stray `{}`.
 - A URL cell holding a `javascript:` or `data:` address is shown as text, not a link.
 

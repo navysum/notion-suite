@@ -728,6 +728,9 @@ due: 2026-03-14T15:30
 due_reminder: 2 days before   # or: at time, 30 minutes before, off
 ```
 
+A property of your own cannot use that key. If one already does, the row's reminder
+is refused, not written over it.
+
 A date without a time reminds at **Time of day** from the settings (09:00). A
 reminder is a notice with **Open** and **Snooze**, plus a system notification if
 you turn that on. Several at once, including those missed while Obsidian was
@@ -926,7 +929,8 @@ its card in a board, and as a gallery card's cover when there's no image.
 From a view's **⋯** menu, **Export to CSV** writes what that view is showing —
 filter and sort included — to a file beside the note. From the sidebar's
 right-click menu it exports the whole database. Values are written as they
-display, so a rollup exports its number and a date exports the day you see.
+display, so a rollup exports its number. A date is written as the note holds it,
+such as `2026-03-14`, with its time of day if it has one.
 Where that would lose something (a number with more than two decimals, a list
 item containing a comma) the full value is written instead.
 
@@ -938,15 +942,18 @@ an existing database), then check the title column and what each other column
 becomes. The first rows are previewed. A progress line counts the rows and
 **Stop** ends early, keeping what was already made.
 
-- Comma, semicolon and tab-separated files are recognised.
+- Comma, semicolon and tab-separated files are recognised, in UTF-8, UTF-16 or
+  the older Windows encoding.
 - Notion's dates, date ranges (into a second property), Yes/No boxes,
   comma-separated multi-selects and `Name (https://www.notion.so/…)` relations are read.
 - No existing note is written over. Two rows with one title both arrive, the
-  second with a number after its name.
+  second with a number after its name. A new database needs a folder without notes.
+- Each property takes one column. Rows with nothing in them are skipped.
+- A unique ID that is taken or not a number is replaced, and counted.
 - A value that does not fit its column's type is kept as text and counted.
 - Times are kept as text unless you choose **Date**, and time zones are dropped.
 - A date like `03/04/2026` follows the column's other dates, or your system's
-  day/month order if they do not settle it.
+  day/month order if they do not settle it. `14.03.2026` is always day first.
 
 ---
 

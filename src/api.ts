@@ -53,7 +53,7 @@ export function createApi(store: DatabaseStore): NotionSuiteApi {
 					if (!store.optionFor(prop, name)) await store.ensureOption(schema.id, prop.id, name);
 				}
 			}
-			await store.setValue(schema, notePath, prop.id, value);
+			await store.setValue(schema, notePath, prop.id, value, false);
 			await store.repeatIfDue(schema, notePath, prop.id, value);
 		},
 	};

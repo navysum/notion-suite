@@ -2,6 +2,7 @@ import { App, Modal, Notice, Setting } from "obsidian";
 import { DatabaseStore, makeId } from "../db/store";
 import { DatabaseSchema, DatabaseRow, RowTemplate } from "../types";
 import { DERIVED_TYPES } from "../db/store";
+import { keepTime, reminderKeyFor } from "../db/reminder";
 import { runDetached } from "../utils/async";
 
 /**
@@ -66,6 +67,12 @@ export class SaveTemplateModal extends Modal {
 			if (value === null || value === undefined || value === "") continue;
 			if (Array.isArray(value) && value.length === 0) continue;
 			values[prop.id] = value;
+			if (prop.type !== "date") continue;
+			// A time of day and the row's own reminder live only in the note.
+			values[prop.id] = keepTime(this.store.rawValue(this.row.path, prop.id), value);
+			const key = reminderKeyFor(prop.id);
+			const reminder = this.store.rawValue(this.row.path, key);
+			if (reminder !== undefined && reminder !== null) values[key] ??= reminder;
 		}
 
 		const template: RowTemplate = { id: makeId("tpl"), name, values };
@@ -109,7 +116,7 @@ export class ManageTemplatesModal extends Modal {
 		}
 
 		for (const template of templates) {
-			const filled = Object.keys(template.values).length;
+			const filled = this.schema.properties.filter((p) => p.id in template.values).length;
 			const isDefault = this.schema.defaultRowTemplate === template.id;
 			new Setting(contentEl)
 				.setName(template.name)

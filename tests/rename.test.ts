@@ -562,3 +562,10 @@ test("the api does the rest of what a cell does", async () => {
 	await api.set("Tasks/T.md", "Done", true);
 	assert.deepEqual(created, [["T", "2099-03-21"]], "a repeating row did not repeat");
 });
+
+test("the api writes exactly the date it is given", async () => {
+	const files: Record<string, Record<string, unknown>> = { "Tasks/T.md": { due: "2026-03-14T15:30" } };
+	const { api } = sharedCacheVault(files);
+	await api.set("Tasks/T.md", "Due", "2026-03-20");
+	assert.equal(files["Tasks/T.md"].due, "2026-03-20");
+});

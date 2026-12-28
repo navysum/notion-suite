@@ -15,6 +15,7 @@ import {
 } from "../types";
 import { autoColor } from "../utils/dom";
 import { CURRENCIES, defaultCurrency } from "../db/currency";
+import { reminderKeyFor } from "../db/reminder";
 import { reminderFields } from "./reminders";
 import { buttonProblem } from "../db/button";
 import { renderButtonEditor } from "./buttonEditor";
@@ -425,6 +426,14 @@ export class PropertyModal extends Modal {
 		);
 		if (this.isNew && clash) {
 			new Notice(`This database already has a property using the key “${this.draft.id}”.`);
+			return;
+		}
+
+		const reminded = this.schema.properties.find(
+			(p) => p.type === "date" && reminderKeyFor(p.id) === this.draft.id
+		);
+		if (this.isNew && reminded) {
+			new Notice(`The key “${this.draft.id}” holds the reminders of “${reminded.name}”. Choose another name.`);
 			return;
 		}
 

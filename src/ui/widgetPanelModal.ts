@@ -115,6 +115,10 @@ export class WidgetPanelModal extends Modal {
 	private save(): void {
 		const widget: Record<string, unknown> = { ...this.values, widget: this.kind };
 		if (this.kind === "metric") widget.aggregate = widget.aggregate || "count_all";
+		if (this.kind !== "countdown") {
+			delete widget.date;
+			delete widget.date_property;
+		}
 
 		const filter = parseFilterLines(this.filterText);
 		if (filter?.rules.some(isFilterGroup)) {

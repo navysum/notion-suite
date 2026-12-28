@@ -34,7 +34,7 @@ export function csvField(value: string): string {
 	return `"${text.replace(/"/g, '""')}"`;
 }
 
-function cellText(prop: PropertyDef, value: unknown): string {
+function cellText(prop: PropertyDef, value: unknown, held: unknown): string {
 	const shown = formatValue(prop, value);
 	switch (prop.type) {
 		case "number": {
@@ -44,6 +44,9 @@ function cellText(prop: PropertyDef, value: unknown): string {
 			const same = read !== null && (percent ? read / 100 : read) === Number(value);
 			return same ? shown : asText(value);
 		}
+		case "date":
+			// The display has no time of day, and nothing at all for what is no date.
+			return asText(held) || shown;
 		case "multiselect":
 		case "person":
 		case "files":
@@ -55,14 +58,19 @@ function cellText(prop: PropertyDef, value: unknown): string {
 	}
 }
 
-export function rowsToCsv(rows: DatabaseRow[], properties: PropertyDef[]): string {
+/** `held` reads a value as the note holds it, which a row no longer knows. */
+export function rowsToCsv(
+	rows: DatabaseRow[],
+	properties: PropertyDef[],
+	held: (rowPath: string, key: string) => unknown = () => undefined
+): string {
 	// A button holds no value, so it has no column.
 	properties = properties.filter((prop) => prop.type !== "button");
 	const header = ["Name", ...properties.map((prop) => prop.name)];
 	const lines = [header.map(csvField).join(",")];
 
 	for (const row of rows) {
-		const cells = [row.name, ...properties.map((prop) => cellText(prop, row.values[prop.id]))];
+		const cells = [row.name, ...properties.map((prop) => cellText(prop, row.values[prop.id], held(row.path, prop.id)))];
 		lines.push(cells.map(csvField).join(","));
 	}
 

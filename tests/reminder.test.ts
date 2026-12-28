@@ -10,7 +10,7 @@ import { all, click, installDom, texts, type } from "./dom";
 
 installDom();
 
-import { openModals, pressButton } from "./obsidian-stub";
+import { openModals, pressButton, typeInto } from "./obsidian-stub";
 import { TFile, TFolder } from "obsidian";
 import {
 	collectReminders,
@@ -360,4 +360,35 @@ test("a date property's default reminder is set in its own dialog", async () => 
 	pressButton("Save");
 	await settle();
 	assert.equal(v.store.all()[0].properties[1].reminder, "at time");
+});
+
+test("a row's reminder is never written over a property with the same key", async () => {
+	const { Notice } = await import("./obsidian-stub");
+	const v = vault({ a: { due: "2026-03-14", due_reminder: "ring Sam" } });
+	const db = v.store.all()[0];
+	db.properties.push({ id: "due_reminder", name: "Due reminder", type: "text" });
+	await assert.rejects(v.store.setReminder("Tasks/a.md", "due", "off"), /Due reminder/);
+
+	new ReminderModal(v.app, v.store, db, "Tasks/a.md", "due", () => undefined).open();
+	const modal = openModals[openModals.length - 1];
+	const select = modal.contentEl.querySelector<HTMLSelectElement>("select.nfo-reminder-kind")!;
+	select.value = "off";
+	select.dispatchEvent(new Event("change"));
+	Notice.shown.length = 0;
+	pressButton("Save");
+	await settle();
+	assert.match(Notice.shown.map((n) => n.message).join(), /“Due reminder”/);
+	assert.deepEqual(v.rows.a, { due: "2026-03-14", due_reminder: "ring Sam" });
+});
+
+test("a new property cannot take the key of a date's reminders", async () => {
+	const { Notice } = await import("./obsidian-stub");
+	const v = vault({});
+	new PropertyModal(v.app, v.store, v.store.all()[0], null, () => undefined).open();
+	typeInto("Due_reminder", "Status");
+	Notice.shown.length = 0;
+	pressButton("Create");
+	await settle();
+	assert.match(Notice.shown.map((n) => n.message).join(), /holds the reminders of “Due”/);
+	assert.equal(v.store.all()[0].properties.length, 5);
 });

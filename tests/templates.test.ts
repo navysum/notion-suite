@@ -213,3 +213,55 @@ test("a Bases board agrees: default template, then the column", async () => {
 	assert.equal(note.frontmatter.uid, 1);
 	assert.match(note.body, /## Steps/);
 });
+
+test("a template made from a row keeps the time of day and the row's own reminder", async () => {
+	const schema = tasks();
+	const vault = fakeVault([schema], { "Tasks/a.md": { due: "2026-03-14T15:30", due_reminder: "off" } });
+	new SaveTemplateModal(vault.app as never, vault.store, schema, vault.store.rows(schema)[0], () => undefined).open();
+	pressButton("Save template");
+	await flush();
+	assert.deepEqual(schema.rowTemplates![2].values, { due: "2026-03-14T15:30", due_reminder: "off" });
+	new ManageTemplatesModal(vault.app as never, vault.store, schema, () => undefined).open();
+	assert.match(currentModal().contentEl.textContent ?? "", /1 propert(y|ies) pre-filled/);
+});
+
+test("a Bases card links what was written, into the note Bases made for it", async () => {
+	const schema = tasks();
+	schema.rowTemplates![0].values = { boss: ["Template"] };
+	schema.properties.push({ id: "boss", name: "Boss", type: "relation", relationDatabaseId: "people", reverseProperty: "work" });
+	const people: DatabaseSchema = {
+		id: "people",
+		name: "People",
+		folder: "People",
+		createdAt: 0,
+		views: [],
+		properties: [{ id: "work", name: "Work", type: "relation", relationDatabaseId: "tasks", reverseProperty: "boss" }],
+	};
+	const vault = fakeVault([schema, people], { "Tasks/Old.md": {}, "People/Ann.md": {}, "People/Template.md": {} });
+	const root = host();
+	const view = new (BasesBoardView as unknown as new (c: unknown, r: HTMLElement, s: unknown) => BasesBoardView)(
+		{},
+		root,
+		vault.store
+	);
+	const entry = { file: { path: "Tasks/Old.md", basename: "Old" }, getValue: () => null };
+	Object.assign(view, {
+		app: vault.app,
+		data: { groupedData: [{ hasKey: () => true, key: "Done", entries: [entry] }], properties: [] },
+		config: { getAsPropertyId: () => "note.status", getDisplayName: () => "Status" },
+		createFileForView: async (_name: string, processor: (fm: Record<string, unknown>) => void) => {
+			// The Base's own filter says whose work this is.
+			const frontmatter = { boss: ["Ann"] };
+			processor(frontmatter);
+			await vault.app.vault.create("Tasks/Card.md", `---\n${JSON.stringify(frontmatter)}\n---\n`);
+			await vault.app.vault.create("Tasks/Synced in.md", "---\n{}\n---\n");
+		},
+	});
+	view.onDataUpdated();
+	click(root.querySelector(".nfo-board-add"));
+	await flush();
+	assert.deepEqual(vault.frontmatter("People/Ann.md")?.work, ["Card"]);
+	assert.equal(vault.frontmatter("People/Template.md")?.work, undefined);
+	assert.match(vault.notes.get("Tasks/Card.md")!.body, /## Steps/);
+	assert.doesNotMatch(vault.notes.get("Tasks/Synced in.md")!.body, /## Steps/);
+});

@@ -19,6 +19,7 @@ import { ManageTemplatesModal } from "../ui/templateModal";
 import { choose, confirm } from "../ui/confirmModal";
 import { runDetached } from "../utils/async";
 import { today } from "../utils/dates";
+import { asKey } from "../utils/text";
 import { paint, rowColors, ruleNote } from "./ruleColors";
 import { MIN_NAME_WIDTH, MIN_WIDTH, addResizeHandle, applyWidth, clampWidth } from "./columnResize";
 
@@ -682,7 +683,7 @@ export async function createInlineRow(
 			const prop = findProperty(ctx.schema, node.property);
 			if (!prop || seed[prop.id] !== undefined) continue;
 			// "today" is a filter word, not a date to write into a note.
-			const value = prop.type === "date" && node.value === "today" ? today() : node.value;
+			const value = prop.type === "date" && asKey(node.value) === "today" ? today() : node.value;
 			seed[prop.id] = prop.type === "multiselect" ? [value] : value;
 		}
 	}
