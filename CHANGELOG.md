@@ -3,6 +3,17 @@
 All notable changes to this plugin are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- **Renaming a note could rewrite links that pointed at a different note.**
+  Links were matched on the title alone, so renaming any note in the vault
+  changed every relation and sub-item link that held the same title. Now only
+  links that refer to the database the renamed note was in are changed. If
+  another note in that database still has the old title, the link is left as it
+  is, because nothing says which of the two was meant. Reported in #4.
+
 ## 1.8.1
 
 Found by throwing deliberately hostile input at everything. Six real problems,

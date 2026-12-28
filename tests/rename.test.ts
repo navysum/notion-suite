@@ -175,3 +175,125 @@ test("a rename that changes nothing does nothing", async () => {
 	assert.deepEqual(written, []);
 	assert.equal(files["Tasks/A.md"].parent, "Launch");
 });
+
+/* ------------------------------------------------- only the note that moved */
+
+const projects: DatabaseSchema = {
+	id: "projects",
+	name: "Projects",
+	folder: "Projects",
+	createdAt: 0,
+	views: [],
+	properties: [],
+};
+
+const linked: DatabaseSchema = {
+	...schema,
+	properties: [
+		...props,
+		{ id: "project", name: "Project", type: "relation", relationDatabaseId: "projects" },
+		{ id: "lost", name: "Lost", type: "relation", relationDatabaseId: "deleted" },
+	],
+};
+
+/** Two databases, with each folder holding only its own notes. */
+function twoDatabases(files: Record<string, Record<string, unknown>>) {
+	const { app, written } = vault(files);
+	const store = storeFor(app, files);
+	store.load([linked, projects]);
+	(store as unknown as { folderFiles: (folder: string) => unknown[] }).folderFiles = (folder) =>
+		Object.keys(files)
+			.filter((path) => path.startsWith(`${folder}/`))
+			.map((path) => ({
+				path,
+				basename: path.split("/").pop()!.replace(/\.md$/, ""),
+				extension: "md",
+				stat: { ctime: 0, mtime: 0 },
+			}));
+	return { store, files, written };
+}
+
+/**
+ * Reported in #4. Links were matched on the title alone, so renaming any note in
+ * the vault rewrote every relation that happened to hold the same title.
+ */
+test("renaming a note outside the related database leaves its links alone", async () => {
+	const { store, files, written } = twoDatabases({
+		"Tasks/Action.md": { project: ["Équipe"], parent: "Équipe" },
+		"Projects/Équipe.md": {},
+		"Elsewhere/Équipe rénovée.md": {},
+	});
+	await store.relinkRenamed("Elsewhere/Équipe.md", "Elsewhere/Équipe rénovée.md");
+
+	assert.deepEqual(files["Tasks/Action.md"].project, ["Équipe"]);
+	assert.equal(files["Tasks/Action.md"].parent, "Équipe");
+	assert.deepEqual(written, [], "rewrote a note it had no business touching");
+});
+
+test("a folder whose name merely starts the same is outside", async () => {
+	const { store, files } = twoDatabases({
+		"Tasks/Action.md": { project: ["Launch"] },
+		"Projects/Launch.md": {},
+		"Projects archive/Go live.md": {},
+	});
+	await store.relinkRenamed("Projects archive/Launch.md", "Projects archive/Go live.md");
+
+	assert.deepEqual(files["Tasks/Action.md"].project, ["Launch"]);
+});
+
+test("renaming a project repoints the relation but not a sub-item link", async () => {
+	const { store, files } = twoDatabases({
+		"Tasks/Launch.md": {},
+		"Tasks/Action.md": { project: ["Launch", "Other"], parent: "Launch" },
+		"Projects/Sub/Go live.md": {},
+	});
+	await store.relinkRenamed("Projects/Sub/Launch.md", "Projects/Sub/Go live.md");
+
+	assert.deepEqual(files["Tasks/Action.md"].project, ["Go live", "Other"]);
+	assert.equal(files["Tasks/Action.md"].parent, "Launch", "the parent is a task, not a project");
+});
+
+test("renaming a task repoints the sub-item link but not the relation", async () => {
+	const { store, files } = twoDatabases({
+		"Tasks/Go live.md": {},
+		"Tasks/Action.md": { project: ["Launch"], parent: "Launch" },
+		"Projects/Launch.md": {},
+	});
+	await store.relinkRenamed("Tasks/Launch.md", "Tasks/Go live.md");
+
+	assert.deepEqual(files["Tasks/Action.md"].project, ["Launch"]);
+	assert.equal(files["Tasks/Action.md"].parent, "Go live");
+});
+
+/** The title still names a real note, and nothing says which one was meant. */
+test("a title another note in the database still has is left alone", async () => {
+	const { store, files, written } = twoDatabases({
+		"Tasks/Action.md": { project: ["Launch"] },
+		"Projects/A/Go live.md": {},
+		"Projects/B/Launch.md": {},
+	});
+	await store.relinkRenamed("Projects/A/Launch.md", "Projects/A/Go live.md");
+
+	assert.deepEqual(files["Tasks/Action.md"].project, ["Launch"]);
+	assert.deepEqual(written, []);
+});
+
+test("changing only the capitals of a title still repoints", async () => {
+	const { store, files } = twoDatabases({
+		"Tasks/Action.md": { project: ["launch"] },
+		"Projects/Launch.md": {},
+	});
+	await store.relinkRenamed("Projects/launch.md", "Projects/Launch.md");
+
+	assert.deepEqual(files["Tasks/Action.md"].project, ["Launch"]);
+});
+
+test("a relation to a database that is gone is not guessed at", async () => {
+	const { store, files } = twoDatabases({
+		"Tasks/Action.md": { lost: ["Launch"] },
+		"Projects/Go live.md": {},
+	});
+	await store.relinkRenamed("Projects/Launch.md", "Projects/Go live.md");
+
+	assert.deepEqual(files["Tasks/Action.md"].lost, ["Launch"]);
+});

@@ -116,13 +116,10 @@ export interface RenameRefused {
 
 export type RenameResult = RenameSucceeded | RenameRefused;
 
-/** The properties of a schema that hold another row's title. */
-function referenceKeys(schema: DatabaseSchema): string[] {
-	const keys = schema.properties.filter((p) => p.type === "relation").map((p) => p.id);
-	if (schema.parentProperty && !keys.includes(schema.parentProperty)) {
-		keys.push(schema.parentProperty);
-	}
-	return keys;
+/** Is this note inside the folder, at any depth? */
+function isInside(folder: string, path: string): boolean {
+	const root = folder.replace(/^\/+|\/+$/g, "");
+	return root === "" || path.startsWith(`${root}/`);
 }
 
 /** Does this frontmatter value point at the given title? */
@@ -572,6 +569,25 @@ export class DatabaseStore extends Events {
 	}
 
 	/**
+	 * The properties of a schema whose titles refer to a folder `refersTo` accepts.
+	 *
+	 * A relation refers to the database it is set up with, and a sub-item link
+	 * to its own. A relation whose database is gone refers to nothing.
+	 */
+	private referenceKeys(
+		schema: DatabaseSchema,
+		refersTo: (folder: string | undefined) => boolean
+	): string[] {
+		const keys = schema.properties
+			.filter((p) => p.type === "relation" && p.relationDatabaseId)
+			.filter((p) => refersTo(this.get(p.relationDatabaseId ?? "")?.folder))
+			.map((p) => p.id);
+		const parent = schema.parentProperty;
+		if (parent && !keys.includes(parent) && refersTo(schema.folder)) keys.push(parent);
+		return keys;
+	}
+
+	/**
 	 * Repoint every relation and parent link at a row that has just been renamed.
 	 *
 	 * Relations and sub-item links hold a note's **title**, because a title is
@@ -592,8 +608,23 @@ export class DatabaseStore extends Events {
 
 		const needle = from.toLowerCase();
 
+		// A title only means something inside the database it refers to. Matching
+		// on the title alone rewrote relations whenever an unrelated note with the
+		// same name was renamed anywhere in the vault.
+		const refersTo = (folder: string | undefined): boolean =>
+			folder !== undefined &&
+			isInside(folder, oldPath) &&
+			// Another note there still has the old title, so the link still names a
+			// real note and nothing says which of the two was meant.
+			!this.folderFiles(folder).some(
+				(file) =>
+					file.path !== oldPath &&
+					file.path !== newPath &&
+					file.basename.toLowerCase() === needle
+			);
+
 		for (const schema of this.schemas) {
-			const keys = referenceKeys(schema);
+			const keys = this.referenceKeys(schema, refersTo);
 			if (keys.length === 0) continue;
 
 			for (const file of this.folderFiles(schema.folder)) {
