@@ -5,6 +5,8 @@ import { autoColor, pill } from "../utils/dom";
 import { formatDate, toISODate } from "../utils/dates";
 import { runWrite, ViewContext, openRow } from "./context";
 import { RelationPickerModal } from "../ui/relationModal";
+import { renderButtonCell } from "./button";
+import { linkRunsCode } from "../db/button";
 import { asText, asList, linkTarget } from "../utils/text";
 
 const READ_ONLY: string[] = ["formula", "rollup", "created", "updated", "uniqueid"];
@@ -32,6 +34,11 @@ export function renderCell(
 	cell.addClass("nfo-cell");
 	cell.addClass(`nfo-cell-${prop.type}`);
 	const value = row.values[prop.id];
+
+	if (prop.type === "button") {
+		renderButtonCell(cell, ctx, row, prop);
+		return;
+	}
 
 	if (READ_ONLY.includes(prop.type)) {
 		cell.addClass("nfo-cell-readonly");
@@ -72,6 +79,10 @@ export function renderCell(
 }
 
 function commit(ctx: ViewContext, row: DatabaseRow, prop: PropertyDef, value: unknown): void {
+	if (ctx.draft) {
+		ctx.draft(prop.id, value);
+		return;
+	}
 	runWrite(
 		ctx,
 		`set ${prop.name}`,
@@ -161,8 +172,12 @@ function renderLinkish(
 				: prop.type === "phone"
 					? `tel:${text}`
 					: text;
-		const anchor = wrapper.createEl("a", { text, href, cls: "nfo-cell-link" });
-		anchor.addEventListener("click", (evt) => evt.stopPropagation());
+		if (linkRunsCode(href)) {
+			wrapper.createSpan({ text });
+		} else {
+			const anchor = wrapper.createEl("a", { text, href, cls: "nfo-cell-link" });
+			anchor.addEventListener("click", (evt) => evt.stopPropagation());
+		}
 	}
 	const edit = wrapper.createSpan({ cls: "nfo-cell-edit-affordance" });
 	setIcon(edit, "pencil");

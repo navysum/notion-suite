@@ -30,7 +30,7 @@ import {
  */
 
 /** Property types the plugin computes rather than stores; never written to. */
-const COMPUTED_TYPES = ["formula", "rollup", "created", "updated"];
+const COMPUTED_TYPES = ["formula", "rollup", "created", "updated", "button"];
 
 function card(parent: HTMLElement, kind: string): HTMLElement {
 	return parent.createDiv({ cls: `nfo-widget nfo-widget-${kind}` });

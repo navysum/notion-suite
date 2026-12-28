@@ -1,7 +1,7 @@
 # Notion Suite
 
 Bring the parts of Notion you actually miss into Obsidian: the `/` menu, databases,
-table / board / gallery / list / calendar / timeline views, inline property editing,
+table / board / gallery / list / calendar / timeline / form views, inline property editing,
 sub-items, relations, rollups, and charts built from your own data.
 
 Everything stays plain markdown. There is no lock-in, no sync service, and no
@@ -321,6 +321,13 @@ colors:
   - orange Priority when Priority >= 3 and Status is not Done
 ```
 
+**Form** — questions instead of rows. A title, an optional description and one
+question per property; **Submit** creates a row (with the default row template
+filling what was left blank) and offers another. A send that fails keeps what was
+typed. Press **Edit form** to pick the questions, their order, wording, help text
+and which are required. Rollups, formulas, unique IDs, created/updated times and
+buttons cannot be asked.
+
 <details>
 <summary>The underlying syntax, if you ever want to read or hand-edit it</summary>
 
@@ -337,8 +344,10 @@ group: status
 | Key | What it does | Example |
 | --- | --- | --- |
 | `database` | Which database to show. Required. | `database: Tasks` |
-| `view` | `table`, `board`, `gallery`, `list`, `calendar`, `timeline`, `feed`, `map` or `dashboard`. Defaults to `table`. | `view: board` |
+| `view` | `table`, `board`, `gallery`, `list`, `calendar`, `timeline`, `feed`, `map`, `dashboard` or `form`. Defaults to `table`. | `view: board` |
 | `title` | A heading for this view. | `title: This week` |
+| `description` | Form: the text under the title. | `description: "One per bug."` |
+| `questions` | Form: what to ask, in order — property names (`name` is the title), or maps with `label`, `help` and `required`. Left out, everything is asked. | `questions: [name, due]` |
 | `group` | Board columns. Needs a select, status, multi-select or checkbox property. | `group: status` |
 | `subgroup` | A second grouping that splits each board column. | `subgroup: priority` |
 | `collapsed` | Board columns that start folded. | `collapsed: [Done]` |
@@ -478,6 +487,7 @@ sort:
 | `formula` | computed | read-only, see below |
 | `uniqueid` | a number, with an optional prefix | assigned once, never reused |
 | `created` / `updated` | from the file itself | read-only |
+| `button` | nothing | click to run its actions, see below |
 
 ### Relations and rollups
 
@@ -541,6 +551,22 @@ moment you change an hour count on any task.
 **Step 3 — try a different calculation.** Add another rollup called `Progress`,
 same relation, property `Done`, calculate **Percent checked**. That's a live
 completion percentage per project, computed from the task notes themselves.
+
+### Buttons
+
+A **Button** property is a label and a list of actions that run on its row:
+
+- **Set a property**: a fixed value, today or now, flip a checkbox, or add to a number.
+- **Create a row**, here or in another database, optionally linked back to this one.
+- **Open the row**, or **open a link** (`https`, `http`, `obsidian` or `mailto` only).
+
+Set it up in the property dialog. The actions run in order, through the same write
+path as editing a cell, so relations and rules follow. If one fails, the rest do
+not run and you are told what already had. Turn on **Ask before changing more than
+this row** to confirm buttons that create rows or write to linked notes.
+
+A button holds no value: nothing is written to the note, and it cannot be filtered,
+sorted, grouped, rolled up or exported. It cannot run code or commands.
 
 ### What you can calculate
 
@@ -650,6 +676,28 @@ Tick the box beside several rows in a table and a bar appears. It sets one
 property across every ticked row at once — the fastest way to re-triage a
 backlog. Deleting from that bar asks first, and tells you how many sub-items
 are about to be orphaned so you can take them too.
+
+### Duplicating a row
+
+Right-click a row and choose **Duplicate**. The copy sits beside the original with
+the next free name, the same properties and page content, and its own unique ID.
+Two-way relations are updated to name it. Sub-items stay with the original, since
+a row has one parent.
+
+### Row templates
+
+Right-click a row and choose **Save as template** to start new rows with the same
+values. The chevron beside **New** picks a template for one row.
+
+Under **Manage templates…** (or **Row templates…** on the database in the sidebar),
+**Make default** makes a template the one every **New** starts from: the button, a
+board column, a calendar day, the *Add item* command, and the Board view in a
+Base. What the place implies — that column, that day — wins over the template.
+**Blank** stays in the chevron menu. Deleting the default template clears the mark.
+
+A database's `defaultTemplate` setting (plain frontmatter in the plugin's data) is
+a different thing and still applies to every new row, blank or not, underneath
+whatever the row template sets.
 
 ### Repeating rows
 
@@ -879,6 +927,26 @@ From a view's **⋯** menu, **Export to CSV** writes what that view is showing �
 filter and sort included — to a file beside the note. From the sidebar's
 right-click menu it exports the whole database. Values are written as they
 display, so a rollup exports its number and a date exports the day you see.
+Where that would lose something (a number with more than two decimals, a list
+item containing a comma) the full value is written instead.
+
+### CSV import
+
+Run **Notion: Import a CSV file**, or choose **Import CSV…** from a view's **⋯**
+menu or a database's right-click menu. Pick the file and where it goes (a new or
+an existing database), then check the title column and what each other column
+becomes. The first rows are previewed. A progress line counts the rows and
+**Stop** ends early, keeping what was already made.
+
+- Comma, semicolon and tab-separated files are recognised.
+- Notion's dates, date ranges (into a second property), Yes/No boxes,
+  comma-separated multi-selects and `Name (https://www.notion.so/…)` relations are read.
+- No existing note is written over. Two rows with one title both arrive, the
+  second with a number after its name.
+- A value that does not fit its column's type is kept as text and counted.
+- Times are kept as text unless you choose **Date**, and time zones are dropped.
+- A date like `03/04/2026` follows the column's other dates, or your system's
+  day/month order if they do not settle it.
 
 ---
 
@@ -965,6 +1033,9 @@ plugin expects.
 **Import it:** Settings → Notion Suite → **Import folder**. Point it at the
 exported folder. It reads every note's frontmatter, guesses a property type for each key
 it finds, and collects the distinct values of select properties into options.
+
+Have only the CSV? **Notion: Import a CSV file** makes a database from it; see
+[CSV import](#csv-import). Page content is only in the Markdown files.
 
 Then drop a view block into any note and you're running.
 
@@ -1167,6 +1238,9 @@ src/
     currency.ts      money values and currency formatting
     csv.ts           CSV export
     dependencies.ts  "Blocked by": conflicts and shifting dates
+    csvParse.ts      reading CSV files and the values in them
+    csvImport.ts     guessing column types and writing imported rows
+    button.ts        what a button property may do
   views/
     renderer.ts      toolbar, search, dispatch to a view
     context.ts       shared view context: guarded writes, opening a row
@@ -1177,6 +1251,7 @@ src/
     timelineEdit.ts  dragging timeline bars, dependency arrows
     viewSetting.ts   settings chosen inside a view, and per-render cleanup
     cells.ts         the editable cell widgets
+    form.ts button.ts   the form view and button cells
     config.ts        parses ```notion-db and ```notion-chart blocks
     blockEdit.ts     writing settings back into a note's code block
     sidebar.ts       the databases sidebar

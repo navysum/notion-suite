@@ -2492,3 +2492,146 @@ button.nfo-feed-title {
 @media (max-width: 700px) {
 	.nfo-dash-panel { grid-column: span 6; }
 }
+
+
+/* Button properties and their editor. */
+.nfo-button-cell {
+	font-size: var(--font-ui-smaller);
+}
+
+.nfo-button-editor,
+.nfo-actions {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.nfo-button-confirm,
+.nfo-action {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.nfo-action input,
+.nfo-action select {
+	font-size: var(--font-ui-smaller);
+	min-width: 0;
+	flex: 1;
+}
+
+/* The form view and its editor. */
+.nfo-is-form .nfo-search,
+.nfo-is-form .nfo-db-count {
+	display: none;
+}
+
+.nfo-form {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	max-width: 40rem;
+}
+
+.nfo-form-head,
+.nfo-form-q-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.nfo-form-title {
+	flex: 1;
+	font-size: var(--h2-size);
+	font-weight: var(--bold-weight);
+}
+
+.nfo-form-description,
+.nfo-form-help {
+	color: var(--text-muted);
+	white-space: pre-wrap;
+}
+
+.nfo-form-field,
+.nfo-form-q,
+.nfo-form-questions {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.nfo-form-questions {
+	gap: 12px;
+	margin: 12px 0;
+}
+
+.nfo-form-q-head label:first-child {
+	flex: 1;
+}
+
+.nfo-form-title-input,
+.nfo-form-desc-input {
+	width: 100%;
+	margin-bottom: 8px;
+}
+
+.nfo-form-mark {
+	color: var(--text-muted);
+}
+
+.nfo-form-control .nfo-cell > .nfo-cell-select {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	padding: 4px 8px;
+}
+
+.nfo-form-error {
+	color: var(--text-error);
+}
+
+.nfo-form-submit,
+.nfo-form-again {
+	align-self: flex-start;
+}
+
+/* CSV import. */
+.nfo-csv-column {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin: 6px 0;
+}
+
+.nfo-csv-label {
+	flex: 1;
+	min-width: 8rem;
+}
+
+.nfo-csv-count,
+.nfo-csv-progress {
+	color: var(--text-muted);
+}
+
+.nfo-csv-preview {
+	max-height: 12rem;
+	overflow: auto;
+	margin: 8px 0;
+}
+
+.nfo-csv-preview th,
+.nfo-csv-preview td {
+	border: 1px solid var(--background-modifier-border);
+	padding: 2px 6px;
+	max-width: 14rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.nfo-csv-error {
+	color: var(--text-error);
+}

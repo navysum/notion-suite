@@ -1,4 +1,4 @@
-import { App, Events, TFile, TFolder, normalizePath, stringifyYaml } from "obsidian";
+import { App, Events, Notice, TFile, TFolder, normalizePath, stringifyYaml } from "obsidian";
 import {
 	DatabaseRow,
 	DatabaseSchema,
@@ -18,8 +18,8 @@ import { firedBy, resolveValue } from "./automation";
 import { autoColor } from "../utils/dom";
 import { asText, linkTarget } from "../utils/text";
 
-/** Property types whose value is computed on read and never stored in a note. */
-export const DERIVED_TYPES: PropertyType[] = ["formula", "rollup", "created", "updated"];
+/** Property types never stored in a note: computed on read, or holding nothing at all. */
+export const DERIVED_TYPES: PropertyType[] = ["formula", "rollup", "created", "updated", "button"];
 
 /**
  * Format a unique ID. The prefix is cosmetic; the number is what is stored,
@@ -51,6 +51,11 @@ export function formatUniqueId(prop: PropertyDef, value: unknown): string {
 	if (!Number.isFinite(n)) return "";
 	const prefix = (prop.idPrefix ?? "").trim();
 	return prefix ? `${prefix}-${n}` : String(n);
+}
+
+/** The row template "New" starts from, if one is marked and still exists. */
+export function defaultRowTemplate(schema: DatabaseSchema): RowTemplate | undefined {
+	return schema.rowTemplates?.find((t) => t.id === schema.defaultRowTemplate);
 }
 
 /**
@@ -100,9 +105,16 @@ export function makeId(prefix: string): string {
 	return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-/** Characters Obsidian refuses in file names. */
-function sanitizeFileName(name: string): string {
-	return name.replace(/[\\/:*?"<>|#^[\]]/g, "").trim() || "Untitled";
+/** A title made safe to name a note with. */
+export function sanitizeFileName(name: string): string {
+	const clean = name
+		.replace(/[\\/:*?"<>|#^[\]]/g, "") // what Obsidian refuses
+		.replace(/\p{Cc}+/gu, " ") // line breaks and other controls
+		.replace(/^[.\s]+/, ""); // a leading dot hides the file
+	// Disks limit a name to 255 bytes; leave room for a number and ".md".
+	const chars = Array.from(clean).slice(0, 200);
+	while (new TextEncoder().encode(chars.join("")).length > 200) chars.pop();
+	return chars.join("").trim() || "Untitled";
 }
 
 export interface RenameSucceeded {
@@ -342,8 +354,8 @@ export class DatabaseStore extends Events {
 					values[prop.id] = new Date(file.stat.ctime).toISOString().slice(0, 10);
 				} else if (prop.type === "updated") {
 					values[prop.id] = new Date(file.stat.mtime).toISOString().slice(0, 10);
-				} else if (prop.type === "formula" || prop.type === "rollup") {
-					values[prop.id] = null; // derived; the resolver fills these in
+				} else if (DERIVED_TYPES.includes(prop.type)) {
+					values[prop.id] = null; // the resolver fills in the derived ones
 				} else {
 					values[prop.id] = coerce(prop, (frontmatter as Record<string, unknown>)[prop.id]);
 				}
@@ -393,7 +405,13 @@ export class DatabaseStore extends Events {
 		value: unknown,
 		keepClock = true
 	): Promise<void> {
-		return this.inTurn(() => this.write(schema, rowPath, propertyId, value, keepClock));
+		return this.inTurn(() => 
+			this.write(schema, rowPath, propertyId, (previous) => {
+				// The date pickers know nothing of times; picking a day must not drop one.
+				const isDate = schema.properties.find((p) => p.id === propertyId)?.type === "date";
+				return keepClock && isDate ? keepTime(previous, value) : value;
+			})
+);
 	}
 
 	/** Give one row its own reminder for a date property, or "" to follow the property. */
@@ -411,12 +429,28 @@ export class DatabaseStore extends Events {
 		});
 	}
 
+	/**
+	 * Write a property worked out from what the note holds at that moment, which
+	 * the cache may not yet know. Resolves to what was written.
+	 */
+	async changeValue(
+		schema: DatabaseSchema,
+		rowPath: string,
+		propertyId: string,
+		change: (previous: unknown) => unknown
+	): Promise<unknown> {
+		let written: unknown;
+		await this.inTurn(() =>
+			this.write(schema, rowPath, propertyId, (previous) => (written = change(previous)))
+		);
+		return written;
+	}
+
 	private async write(
 		schema: DatabaseSchema,
 		rowPath: string,
 		propertyId: string,
-		value: unknown,
-		keepClock: boolean
+		change: (previous: unknown) => unknown
 	): Promise<void> {
 		const file = this.getFile(rowPath);
 		if (!file) return;
@@ -428,10 +462,10 @@ export class DatabaseStore extends Events {
 		// was unlinked, and a rule fires on the change rather than on the state.
 		// From the note and not the cache, which lags behind an edit just made.
 		let previous: unknown;
+		let value: unknown;
 		await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
 			previous = frontmatter[propertyId];
-			// The date pickers know nothing of times; picking a day must not drop one.
-			if (keepClock && prop?.type === "date") value = keepTime(previous, value);
+			value = change(previous);
 			if (value === null || value === undefined || value === "") delete frontmatter[propertyId];
 			else frontmatter[propertyId] = value;
 		});
@@ -575,6 +609,36 @@ export class DatabaseStore extends Events {
 	}
 
 	/**
+	 * Copy a row: its values and body, under a free name and with its own id.
+	 */
+	async duplicateRow(schema: DatabaseSchema, rowPath: string): Promise<TFile | null> {
+		const source = this.getFile(rowPath);
+		if (!source) return null;
+		const folder = rowPath.slice(0, Math.max(0, rowPath.lastIndexOf("/")));
+		const content = await this.app.vault.read(source);
+		const copy = await this.createFree(folder, source.basename, content);
+
+		const ids: [string, number][] = [];
+		for (const prop of schema.properties) {
+			if (prop.type === "uniqueid") ids.push([prop.id, await this.nextUniqueId(schema)]);
+		}
+		let values: Record<string, unknown> = {};
+		await this.app.fileManager.processFrontMatter(copy, (frontmatter: Record<string, unknown>) => {
+			for (const [key, id] of ids) frontmatter[key] = id;
+			// A sub-item has one parent, so the children stay with the original.
+			for (const prop of schema.properties) {
+				const mirrorsParent =
+					prop.relationDatabaseId === schema.id && prop.reverseProperty === schema.parentProperty;
+				if (mirrorsParent && schema.parentProperty) delete frontmatter[prop.id];
+			}
+			values = { ...frontmatter };
+		});
+		await this.linkNewRow(schema, copy, values);
+		this.invalidate();
+		return copy;
+	}
+
+	/**
 	 * Rename a row, saying what happened.
 	 *
 	 * This used to return silently when the new name was taken, so the title
@@ -628,7 +692,7 @@ export class DatabaseStore extends Events {
 		seed[config.date] = keepTime(raw(config.date), nextDate);
 		seed[config.trigger] = false;
 
-		await this.createRow(schema, row.name, seed);
+		await this.createRow(schema, row.name, seed, null);
 		return nextDate;
 	}
 
@@ -874,37 +938,97 @@ export class DatabaseStore extends Events {
 		return path;
 	}
 
+	/**
+	 * What a new row starts with: its frontmatter and body.
+	 *
+	 * `template` left out means the database's default template; `null` means
+	 * blank. The seed is what the place implies (a board column, a calendar day)
+	 * and wins over the template.
+	 */
+	async newRow(
+		schema: DatabaseSchema,
+		seed: Record<string, unknown> = {},
+		template?: RowTemplate | null
+	): Promise<{ frontmatter: Record<string, unknown>; body: string }> {
+		const chosen = template === undefined ? defaultRowTemplate(schema) : template;
+		const values = { ...chosen?.values };
+		// Unique ids are assigned here rather than derived on read: the whole
+		// point is that a row keeps the same id for its lifetime. A template
+		// holding one would hand the same id to every row made from it.
+		const ids = schema.properties.filter((p) => p.type === "uniqueid");
+		for (const prop of ids) delete values[prop.id];
+		const merged: Record<string, unknown> = { ...values, ...seed };
+		for (const prop of ids) {
+			if (merged[prop.id] !== undefined) continue;
+			merged[prop.id] = await this.nextUniqueId(schema);
+		}
+		return {
+			frontmatter: seedFrontmatter(schema, merged),
+			body: chosen?.body ? `${chosen.body}\n` : "",
+		};
+	}
+
 	/** Create a new note in the database folder, seeded with default values. */
 	async createRow(
 		schema: DatabaseSchema,
 		name: string,
 		seed: Record<string, unknown> = {},
-		template?: RowTemplate
+		template?: RowTemplate | null
 	): Promise<TFile | null> {
 		await this.ensureFolder(schema.folder);
-		const base = sanitizeFileName(name || "Untitled");
-		let path = normalizePath(`${schema.folder}/${base}.md`);
-		let counter = 2;
-		while (this.app.vault.getAbstractFileByPath(path)) {
-			path = normalizePath(`${schema.folder}/${base} ${counter++}.md`);
-		}
-
-		// A template's values are the starting point; anything the caller seeds
-		// (a board column, a view filter) wins over them, since that is the
-		// context the row is actually being created in.
-		const merged = template ? { ...template.values, ...seed } : { ...seed };
-		// Unique ids are assigned here rather than derived on read: the whole
-		// point is that a row keeps the same id for its lifetime.
-		for (const prop of schema.properties) {
-			if (prop.type !== "uniqueid") continue;
-			if (merged[prop.id] !== undefined) continue;
-			merged[prop.id] = await this.nextUniqueId(schema);
-		}
-		const frontmatter = stringifyYaml(seedFrontmatter(schema, merged));
-		const body = `---\n${frontmatter}---\n\n${template?.body ? `${template.body}\n` : ""}`;
-		const file = await this.app.vault.create(path, body);
+		const { frontmatter, body } = await this.newRow(schema, seed, template);
+		const file = await this.createFree(
+			schema.folder,
+			sanitizeFileName(name || "Untitled"),
+			`---\n${stringifyYaml(frontmatter)}---\n\n${body}`
+		);
+		await this.linkNewRow(schema, file, frontmatter);
 		this.invalidate();
 		return file;
+	}
+
+	/** Create a note under the first free name. Never writes over one that is there. */
+	private async createFree(folder: string, base: string, content: string): Promise<TFile> {
+		let path = normalizePath(`${folder}/${base}.md`);
+		let counter = 2;
+		for (;;) {
+			if (!this.app.vault.getAbstractFileByPath(path)) {
+				try {
+					return await this.app.vault.create(path, content);
+				} catch (error) {
+					// The disk may ignore case where the vault's index does not.
+					if (!/already exists/i.test(String(error))) throw error;
+				}
+			}
+			path = normalizePath(`${folder}/${base} ${counter++}.md`);
+		}
+	}
+
+	/**
+	 * Tell the other side of a new row's two-way relations about it.
+	 *
+	 * The row exists by now, so a failure is reported rather than thrown: a
+	 * caller that saw a throw would try again and make the row twice.
+	 */
+	linkNewRow(
+		schema: DatabaseSchema,
+		file: TFile,
+		frontmatter: Record<string, unknown>
+	): Promise<void> {
+		const linked = schema.properties.filter(
+			(p) => p.type === "relation" && p.reverseProperty && linkEntries(frontmatter[p.id]).length > 0
+		);
+		if (linked.length === 0) return Promise.resolve();
+		return this.inTurn(async () => {
+			try {
+				for (const prop of linked) {
+					await this.mirrorRelation(schema, prop, file, undefined, frontmatter[prop.id]);
+				}
+			} catch (error) {
+				console.error("Notion Suite: could not update linked rows", error);
+				new Notice(`Created “${file.basename}”, but a linked row could not be updated.`);
+			}
+		});
 	}
 
 	async ensureFolder(folder: string): Promise<void> {

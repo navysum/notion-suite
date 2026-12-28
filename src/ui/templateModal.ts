@@ -61,7 +61,7 @@ export class SaveTemplateModal extends Modal {
 
 		const values: Record<string, unknown> = {};
 		for (const prop of this.schema.properties) {
-			if (DERIVED_TYPES.includes(prop.type)) continue;
+			if (DERIVED_TYPES.includes(prop.type) || prop.type === "uniqueid") continue;
 			const value = this.row.values[prop.id];
 			if (value === null || value === undefined || value === "") continue;
 			if (Array.isArray(value) && value.length === 0) continue;
@@ -110,9 +110,26 @@ export class ManageTemplatesModal extends Modal {
 
 		for (const template of templates) {
 			const filled = Object.keys(template.values).length;
+			const isDefault = this.schema.defaultRowTemplate === template.id;
 			new Setting(contentEl)
 				.setName(template.name)
-				.setDesc(`${filled} ${filled === 1 ? "property" : "properties"} pre-filled`)
+				.setDesc(
+					`${filled} ${filled === 1 ? "property" : "properties"} pre-filled` +
+						(isDefault ? " · default for new rows" : "")
+				)
+				.addButton((button) =>
+					button
+						.setButtonText(isDefault ? "Stop using as default" : "Make default")
+						.onClick(() => {
+							runDetached("set the default template", async () => {
+								await this.store.updateDatabase(this.schema.id, (schema) => {
+									schema.defaultRowTemplate = isDefault ? undefined : template.id;
+								});
+								this.onChanged();
+								this.render();
+							});
+						})
+				)
 				.addButton((button) =>
 					button
 						.setButtonText("Delete")
@@ -123,6 +140,9 @@ export class ManageTemplatesModal extends Modal {
 									schema.rowTemplates = (schema.rowTemplates ?? []).filter(
 										(t) => t.id !== template.id
 									);
+									if (schema.defaultRowTemplate === template.id) {
+										delete schema.defaultRowTemplate;
+									}
 								});
 								this.onChanged();
 								this.render();

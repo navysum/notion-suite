@@ -1,3 +1,4 @@
+import { CsvImportModal } from "../ui/csvImportModal";
 import { ItemView, Menu, Notice, WorkspaceLeaf, setIcon } from "obsidian";
 import type NotionForObsidian from "../main";
 import { DatabaseSchema, ViewConfig, ViewType, VIEW_TYPES } from "../types";
@@ -8,6 +9,7 @@ import { viewIcon } from "./renderer";
 import { runDetached } from "../utils/async";
 import { RecurrenceModal } from "../ui/recurrenceModal";
 import { AutomationModal } from "../ui/automationModal";
+import { ManageTemplatesModal } from "../ui/templateModal";
 
 export const DATABASE_VIEW_TYPE = "notion-suite-database";
 
@@ -257,6 +259,14 @@ export function databaseContextMenu(
 	);
 	menu.addItem((item) =>
 		item
+			.setTitle("Row templates…")
+			.setIcon("copy-plus")
+			.onClick(() => {
+				new ManageTemplatesModal(plugin.app, plugin.store, schema, () => undefined).open();
+			})
+	);
+	menu.addItem((item) =>
+		item
 			.setTitle("Repeating rows…")
 			.setIcon("repeat")
 			.onClick(() => {
@@ -275,6 +285,12 @@ export function databaseContextMenu(
 					new Notice(`Exported ${rows.length} rows to ${path}`);
 				});
 			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle("Import CSV…")
+			.setIcon("upload")
+			.onClick(() => new CsvImportModal(plugin.app, plugin.store, schema.id).open())
 	);
 	menu.showAtMouseEvent(evt);
 }

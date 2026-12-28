@@ -5,6 +5,7 @@ import {
 	FilterGroup,
 	FilterOperator,
 	FilterRule,
+	FormQuestion,
 	SortRule,
 	ViewConfig,
 	ViewType,
@@ -327,6 +328,28 @@ function parseSwitch(raw: unknown): boolean | undefined {
 	return undefined;
 }
 
+/** Read a form's `questions:`: property names, or maps saying more about each. */
+function parseQuestions(raw: unknown): FormQuestion[] | undefined {
+	const entries = Array.isArray(raw) ? (raw as unknown[]) : toStringArray(raw);
+	const out = entries.flatMap((entry): FormQuestion[] => {
+		const q = (entry && typeof entry === "object" ? entry : { property: entry }) as Record<
+			string,
+			unknown
+		>;
+		const property = asText(q.property);
+		if (!property) return [];
+		return [
+			{
+				property,
+				...(q.label ? { label: asText(q.label) } : {}),
+				...(q.help ? { help: asText(q.help) } : {}),
+				...(q.required === true ? { required: true } : {}),
+			},
+		];
+	});
+	return out.length > 0 ? out : undefined;
+}
+
 /** Read `limits: {Doing: 3}` into a lookup. */
 function parseLimits(raw: unknown): Record<string, number> | undefined {
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
@@ -446,6 +469,8 @@ export function parseViewBlock(source: string): ParsedViewBlock {
 		wrap: parseSwitch(raw.wrap),
 		freeze: parseSwitch(raw.freeze),
 		colorRules: parseColorRules(raw.colors ?? raw.colours),
+		description: asText(raw.description) || undefined,
+		questions: parseQuestions(raw.questions),
 	};
 
 	return { config };

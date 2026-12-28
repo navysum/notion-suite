@@ -73,9 +73,14 @@ export function parseYaml(source: string): unknown {
 			root[key] = Object.fromEntries(pairs.filter((p) => p.length === 2).map(([k, v]) => [k, castScalar(v)]));
 			continue;
 		}
-		if (value.startsWith("[{")) {
-			root[key] = JSON.parse(value);
-			continue;
+		// JSON is YAML too, and it is how lists of maps are written on one line.
+		if (/^[[{"]/.test(value)) {
+			try {
+				root[key] = JSON.parse(value) as unknown;
+				continue;
+			} catch {
+				/* a plain flow list, read below */
+			}
 		}
 		if (value.startsWith("[") && value.endsWith("]")) {
 			// Quoted entries may hold commas, which real YAML keeps together.
@@ -140,6 +145,7 @@ export class Notice {
 export class TFile {}
 export class MarkdownView {}
 export class ItemView {}
+export class BasesView {}
 export class WorkspaceLeaf {}
 export class PluginSettingTab {}
 export class FuzzySuggestModal {}
@@ -147,7 +153,6 @@ export class Plugin {}
 export class MarkdownRenderChild {}
 export class TFolder {}
 export class EditorSuggest {}
-export class BasesView {}
 /**
  * Menus, real enough to drive.
  *
@@ -406,7 +411,8 @@ class StubButtonComponent implements StubButton {
 		return this;
 	}
 	setDestructive(): this {
-		return this.setWarning();
+		this.warning = true;
+		return this;
 	}
 	setIcon(): this {
 		return this;

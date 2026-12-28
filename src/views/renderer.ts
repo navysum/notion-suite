@@ -14,6 +14,8 @@ import { renderTimeline } from "./timeline";
 import { newestFirst, renderFeed } from "./feed";
 import { renderMap } from "./map";
 import { renderDashboard } from "./dashboard";
+import { renderForm } from "./form";
+import { CsvImportModal } from "../ui/csvImportModal";
 import { formatValue } from "../db/value";
 import { PropertyModal } from "../ui/propertyModal";
 import { addEditButton } from "./blockEdit";
@@ -42,8 +44,10 @@ export function renderDatabaseView(
 	view: ViewConfig
 ): void {
 	// Saving a column width redraws the view; a keyboard user stays on the edge they had.
-	const focused = container.ownerDocument.activeElement;
-	const resizing = container.contains(focused) ? focused?.getAttribute("data-nfo-resize") : null;
+	const active = container.ownerDocument.activeElement;
+	const resizing = container.contains(active) ? active?.getAttribute("data-nfo-resize") : null;
+	// A form is redrawn under the reader's hands; note which answer had them.
+	const focused = container.contains(active) ? (active?.getAttribute("data-form-key") ?? null) : null;
 
 	// `container` is the surface's stable host: the renderer empties it but never
 	// replaces it. Everything below reads the state off `ctx`, so no sub-renderer
@@ -59,6 +63,7 @@ export function renderDatabaseView(
 		container.createDiv({ cls: "nfo-callout-error", text: "A dashboard cannot contain a dashboard." });
 		return;
 	}
+	container.toggleClass("nfo-is-form", activeType === "form");
 
 	// A freshly created row asks to be renamed; the table consumes this once.
 	ctx.requestTitleFocus = (path: string) => {
@@ -127,11 +132,14 @@ export function renderDatabaseView(
 		case "dashboard":
 			renderDashboard(bodyEl, ctx, view, state);
 			break;
+		case "form":
+			renderForm(bodyEl, ctx, view, state, focused);
+			break;
 		default:
 			renderTable(bodyEl, ctx, view, rows, properties);
 	}
 
-	if (shown < total) renderMore(container, ctx, state, shown, total);
+	if (shown < total && activeType !== "form") renderMore(container, ctx, state, shown, total);
 
 	if (resizing) {
 		Array.from(container.querySelectorAll<HTMLElement>(".nfo-col-resize"))
@@ -305,6 +313,12 @@ function renderToolbar(
 				})
 		);
 		addViewOptions(menu, ctx, view, activeType);
+		menu.addItem((item) =>
+			item
+				.setTitle("Import CSV…")
+				.setIcon("upload")
+				.onClick(() => new CsvImportModal(ctx.app, ctx.store, ctx.schema.id).open())
+		);
 		menu.showAtMouseEvent(evt);
 	});
 
@@ -413,6 +427,8 @@ export function viewIcon(type: ViewType): string {
 			return "map-pin";
 		case "dashboard":
 			return "layout-dashboard";
+		case "form":
+			return "clipboard-list";
 		default:
 			return "table";
 	}

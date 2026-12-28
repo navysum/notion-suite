@@ -14,6 +14,7 @@ import { clickMenuItem, menuTitles } from "obsidian";
 installDom();
 
 import { renderDatabaseView } from "../src/views/renderer";
+import { renderCell } from "../src/views/cells";
 import { ViewContext } from "../src/views/context";
 import { DatabaseStore } from "../src/db/store";
 import { DatabaseRow, DatabaseSchema, ViewConfig } from "../src/types";
@@ -141,6 +142,22 @@ test("a table cell stays a table cell, with its value in a child element", () =>
 	assert.ok(valueCells.length > 0, "no cell contents were rendered");
 	for (const cell of valueCells) {
 		assert.equal(cell.tagName, "DIV", "the cell layout must live on an element renderCell creates");
+	}
+});
+
+test("a URL cell never links to something that would run code", () => {
+	const prop = { id: "url", name: "URL", type: "url" as const };
+	const linked = (value: string): boolean => {
+		const cell = host();
+		renderCell(cell, {} as ViewContext, row("A", { url: value }), prop);
+		assert.match(cell.textContent ?? "", /\S/, "the text is still shown");
+		return all(cell, "a").length > 0;
+	};
+	for (const bad of ["javascript:alert(1)", " JaVaScRiPt:alert(1)", "java\tscript:alert(1)", "data:text/html,x", "vbscript:x"]) {
+		assert.equal(linked(bad), false, bad);
+	}
+	for (const good of ["https://example.com", "zotero://select/1", "file:///tmp/a.pdf", "example.com"]) {
+		assert.equal(linked(good), true, good);
 	}
 });
 

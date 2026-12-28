@@ -1,4 +1,5 @@
 import type { Automation } from "./db/automation";
+import type { ButtonConfig } from "./db/button";
 /**
  * Core data model.
  *
@@ -26,7 +27,8 @@ export type PropertyType =
 	| "uniqueid"
 	| "formula"
 	| "created"
-	| "updated";
+	| "updated"
+	| "button";
 
 export const PROPERTY_TYPES: PropertyType[] = [
 	"text",
@@ -47,6 +49,7 @@ export const PROPERTY_TYPES: PropertyType[] = [
 	"formula",
 	"created",
 	"updated",
+	"button",
 ];
 
 export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
@@ -68,6 +71,7 @@ export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
 	formula: "Formula",
 	created: "Created time",
 	updated: "Last edited time",
+	button: "Button",
 };
 
 /** Notion's select-option palette, mapped onto CSS custom properties. */
@@ -208,6 +212,8 @@ export interface PropertyDef {
 	formula?: string;
 	/** For `date`: the reminder every row gets, e.g. "1 day before". */
 	reminder?: string;
+	/** For `button`: what it says and what it does. It holds no value. */
+	button?: ButtonConfig;
 	numberFormat?: "plain" | "percent" | "currency";
 	/**
 	 * ISO code for a currency-formatted number, e.g. `GBP`. Absent means the
@@ -278,9 +284,19 @@ export const VIEW_TYPES = [
 	"feed",
 	"map",
 	"dashboard",
+	"form",
 ] as const;
 
 export type ViewType = (typeof VIEW_TYPES)[number];
+
+/** One thing a form asks. `property` is a property id, or `name` for the title. */
+export interface FormQuestion {
+	property: string;
+	/** The question as put to the reader. Defaults to the property's name. */
+	label?: string;
+	help?: string;
+	required?: boolean;
+}
 
 /**
  * The three stages a status property's options are bucketed into.
@@ -366,6 +382,10 @@ export interface ViewConfig {
 	freeze?: boolean;
 	/** Conditional colouring, in order of precedence. */
 	colorRules?: ColorRule[];
+	/** Form: the text under the title. */
+	description?: string;
+	/** Form: what to ask, in order. Absent asks for everything that can be answered. */
+	questions?: FormQuestion[];
 }
 
 export interface ColorRule {
@@ -415,6 +435,8 @@ export interface DatabaseSchema {
 	defaultTemplate?: Record<string, unknown>;
 	/** Named pre-filled rows, offered from the "New" button. */
 	rowTemplates?: RowTemplate[];
+	/** The row template every "New" starts from, by id. */
+	defaultRowTemplate?: string;
 	/** Property holding each row's parent, which turns rows into a tree. */
 	/** Rules that write one property when another changes. */
 	automations?: Automation[];

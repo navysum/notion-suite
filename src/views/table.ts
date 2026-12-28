@@ -153,7 +153,8 @@ function saveWidth(ctx: ViewContext, propertyId: string | null, width: number | 
 export function renderTemplatePicker(
 	parent: HTMLElement,
 	ctx: ViewContext,
-	view: ViewConfig
+	view: ViewConfig,
+	seed: Record<string, unknown> = {}
 ): void {
 	const templates = ctx.schema.rowTemplates ?? [];
 	if (templates.length === 0) return;
@@ -168,9 +169,13 @@ export function renderTemplatePicker(
 			menu.addItem((item) =>
 				item
 					.setTitle(`${template.icon ?? ""} ${template.name}`.trim())
-					.onClick(() => void createInlineRow(ctx, view, {}, template))
+					.setChecked(template.id === ctx.schema.defaultRowTemplate)
+					.onClick(() => void createInlineRow(ctx, view, seed, template))
 			);
 		}
+		menu.addItem((item) =>
+			item.setTitle("Blank").onClick(() => void createInlineRow(ctx, view, seed, null))
+		);
 		menu.addSeparator();
 		menu.addItem((item) =>
 			item
@@ -204,6 +209,7 @@ function renderCalculationRow(
 
 	for (const prop of properties) {
 		const cell = tr.createEl("td", { cls: "nfo-td nfo-calc-cell" });
+		if (prop.type === "button") continue;
 		const how = chosen[prop.id];
 
 		const button = cell.createDiv({ cls: "nfo-calc-pick" });
@@ -663,7 +669,7 @@ export async function createInlineRow(
 	ctx: ViewContext,
 	view: ViewConfig,
 	extraSeed: Record<string, unknown> = {},
-	template?: RowTemplate
+	template?: RowTemplate | null
 ): Promise<void> {
 	const seed: Record<string, unknown> = { ...extraSeed };
 	// Only the top-level `is` rules of an AND group describe every row the view
@@ -695,25 +701,28 @@ function propertyMenu(
 	prop: PropertyDef
 ): void {
 	const menu = new Menu();
-	menu.addItem((item) =>
-		item
-			.setTitle("Sort ascending")
-			.setIcon("arrow-up")
-			.onClick(() => {
-				view.sorts = [{ property: prop.id, direction: "asc" }];
-				ctx.refresh();
-			})
-	);
-	menu.addItem((item) =>
-		item
-			.setTitle("Sort descending")
-			.setIcon("arrow-down")
-			.onClick(() => {
-				view.sorts = [{ property: prop.id, direction: "desc" }];
-				ctx.refresh();
-			})
-	);
-	menu.addSeparator();
+	// A button holds no value to sort by.
+	if (prop.type !== "button") {
+		menu.addItem((item) =>
+			item
+				.setTitle("Sort ascending")
+				.setIcon("arrow-up")
+				.onClick(() => {
+					view.sorts = [{ property: prop.id, direction: "asc" }];
+					ctx.refresh();
+				})
+		);
+		menu.addItem((item) =>
+			item
+				.setTitle("Sort descending")
+				.setIcon("arrow-down")
+				.onClick(() => {
+					view.sorts = [{ property: prop.id, direction: "desc" }];
+					ctx.refresh();
+				})
+		);
+		menu.addSeparator();
+	}
 	menu.addItem((item) =>
 		item
 			.setTitle("Edit property…")
@@ -774,6 +783,8 @@ export function iconForType(type: string): string {
 			return "hash";
 		case "formula":
 			return "sigma";
+		case "button":
+			return "mouse-pointer-click";
 		default:
 			return "text";
 	}

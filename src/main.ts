@@ -43,6 +43,7 @@ import { createStarterWorkspace } from "./ui/starter";
 import { SetupModal } from "./ui/setupModal";
 import { runDetached } from "./utils/async";
 import type { MapAccess } from "./views/map";
+import { CsvImportModal } from "./ui/csvImportModal";
 import { createApi, NotionSuiteApi } from "./api";
 
 export default class NotionForObsidian extends Plugin {
@@ -201,6 +202,13 @@ export default class NotionForObsidian extends Plugin {
 						setBlockKey(body, key, value)
 					);
 				},
+				persistKeys: (entries) => {
+					runDetached("save those settings", () =>
+						updateBlockBody(this.app, ctx, el, "notion-db", (body) =>
+							entries.reduce((text, [key, value]) => setBlockKey(text, key, value), body)
+						)
+					);
+				},
 			};
 			renderDatabaseView(el, viewCtx, config);
 		});
@@ -326,6 +334,12 @@ export default class NotionForObsidian extends Plugin {
 			callback: () => {
 				runDetached("set that up", () => createStarterWorkspace(this));
 			},
+		});
+
+		this.addCommand({
+			id: "import-csv",
+			name: "Import a CSV file",
+			callback: () => new CsvImportModal(this.app, this.store).open(),
 		});
 
 		this.addCommand({

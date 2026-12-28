@@ -68,6 +68,20 @@ export interface SurfaceState {
 	panelHosts?: Map<string, HTMLElement>;
 	/** Feed posts the user has asked to see in full, by path. */
 	expanded: Set<string>;
+	/** What has been typed into a form and not yet sent. */
+	form?: FormDraft;
+}
+
+export interface FormDraft {
+	/** Which database's form this is, so another never inherits the answers. */
+	key: string;
+	values: Record<string, unknown>;
+	name: string;
+	/** A send is under way. */
+	busy: boolean;
+	/** The name of the row just made. */
+	added?: string;
+	error?: string;
 }
 
 function blank(): SurfaceState {

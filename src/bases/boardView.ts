@@ -12,6 +12,8 @@ import {
 import { writableKey } from "./propertyId";
 import { autoColor, pill } from "../utils/dom";
 import { runDetached } from "../utils/async";
+import type { DatabaseStore } from "../db/store";
+import type { DatabaseSchema } from "../types";
 
 /**
  * A kanban board as a view type inside Obsidian's own Bases.
@@ -36,7 +38,8 @@ export class BasesBoardView extends BasesView {
 
 	constructor(
 		controller: QueryController,
-		private root: HTMLElement
+		private root: HTMLElement,
+		private store: DatabaseStore
 	) {
 		super(controller);
 	}
@@ -120,13 +123,53 @@ export class BasesBoardView extends BasesView {
 		setIcon(add.createSpan(), "plus");
 		add.createSpan({ text: "New" });
 		add.addEventListener("click", () => {
-			runDetached("add a row", () =>
-				this.createFileForView(label || undefined, (frontmatter: Record<string, unknown>) => {
-					// A row created in a column belongs in that column.
-					if (key && label) frontmatter[key] = label;
-				})
-			);
+			runDetached("add a row", () => this.addCard(key, label));
 		});
+	}
+
+	/** The one database every card here comes from, if there is just one. */
+	private database(): DatabaseSchema | undefined {
+		const found = new Set(
+			(this.data?.groupedData ?? []).flatMap((group) =>
+				group.entries.map((entry) => this.store.schemaForPath(entry.file.path))
+			)
+		);
+		const [only] = found;
+		return found.size === 1 ? only : undefined;
+	}
+
+	/**
+	 * Bases makes the note, so a row of a database gets what "New" gives it
+	 * everywhere else by way of the frontmatter Bases hands over.
+	 */
+	private async addCard(key: string | null, label: string): Promise<void> {
+		const schema = this.database();
+		const row = schema ? await this.store.newRow(schema) : null;
+		let created: TFile | undefined;
+		const listener = row
+			? this.app.vault.on("create", (file) => {
+					if (file instanceof TFile && this.store.schemaForPath(file.path) === schema) {
+						created = file;
+					}
+				})
+			: null;
+		try {
+			await this.createFileForView(label || undefined, (frontmatter: Record<string, unknown>) => {
+				// What the Base's own filters put there wins over the template.
+				for (const [name, value] of Object.entries(row?.frontmatter ?? {})) {
+					const set = frontmatter[name];
+					if (set === undefined || set === null || set === "") frontmatter[name] = value;
+				}
+				// A row created in a column belongs in that column.
+				if (key && label) frontmatter[key] = label;
+				else if (key) delete frontmatter[key];
+			});
+		} finally {
+			if (listener) this.app.vault.offref(listener);
+		}
+		if (!schema || !row || !created) return;
+		if (row.body) await this.app.vault.process(created, (data) => `${data.trimEnd()}\n\n${row.body}`);
+		await this.store.linkNewRow(schema, created, row.frontmatter);
 	}
 
 	private drawCard(list: HTMLElement, entry: BasesEntry, key: string | null): void {
@@ -195,7 +238,7 @@ export class BasesBoardView extends BasesView {
  * should always be there -- but a missing method must not take the whole
  * plugin down with it, and a future Obsidian could rename this.
  */
-export function registerBasesBoard(plugin: Plugin): boolean {
+export function registerBasesBoard(plugin: Plugin & { store: DatabaseStore }): boolean {
 	const register = (
 		plugin as unknown as {
 			registerBasesView?: (id: string, registration: unknown) => boolean;
@@ -209,7 +252,7 @@ export function registerBasesBoard(plugin: Plugin): boolean {
 				name: "Board",
 				icon: "layout-dashboard",
 				factory: (controller: QueryController, container: HTMLElement) =>
-					new BasesBoardView(controller, container),
+					new BasesBoardView(controller, container, plugin.store),
 			}) ?? false
 		);
 	} catch (error) {

@@ -1,3 +1,5 @@
+import { FormEditorModal } from "./formEditorModal";
+import { formQuestions } from "../views/form";
 import {
 	App,
 	ButtonComponent,
@@ -7,14 +9,16 @@ import {
 	Setting,
 	TFile,
 } from "obsidian";
-import { DatabaseStore, slugify } from "../db/store";
+import { DatabaseStore, defaultRowTemplate, slugify } from "../db/store";
 import {
 	DatabaseSchema,
 	ChartKind,
 	Aggregation,
 	ViewType,
+	FormQuestion,
 	ChartConfig,
 	ViewConfig,
+	RowTemplate,
 	VIEW_TYPES,
 } from "../types";
 import { filterToText, parseFilterLines } from "../views/config";
@@ -205,6 +209,7 @@ export const VIEW_DIALOG_KEYS: ReadonlySet<string> = new Set([
 	"database", "db", "source", "view", "type", "group", "groupBy", "group_by", "buckets", "date", "start", "timelineStart",
 	"end", "timelineEnd", "scale", "cover", "size", "filter", "filters", "where", "sort", "sorts", "properties", "props",
 	"columns", "limit", "title", "name", "blocked_by", "blockedBy", "shift", "location", "panels",
+	"description", "questions",
 ]);
 
 /** Build a ```notion-db block for an existing database. */
@@ -228,6 +233,8 @@ export class InsertViewModal extends Modal {
 	private shiftDependents = false;
 	private cardSize = "";
 	private limit = "";
+	private description = "";
+	private questions?: FormQuestion[];
 	private readonly isEdit: boolean;
 
 	constructor(
@@ -267,6 +274,8 @@ export class InsertViewModal extends Modal {
 		this.shiftDependents = config.shiftDependents ?? false;
 		this.cardSize = config.cardSize ?? "";
 		this.limit = config.pageSize ? String(config.pageSize) : "";
+		this.description = config.description ?? "";
+		this.questions = config.questions;
 	}
 
 	onOpen(): void {
@@ -297,6 +306,7 @@ export class InsertViewModal extends Modal {
 					this.schema = this.store.get(value) ?? null;
 					this.groupBy = "";
 					this.dateProperty = "";
+					this.questions = undefined;
 					rebuild();
 				});
 			});
@@ -338,6 +348,28 @@ export class InsertViewModal extends Modal {
 				.setName("Panels")
 				.setDesc("Add, reorder and resize panels on the dashboard itself.");
 			this.headingSetting(parent);
+		} else if (this.viewType === "form") {
+			new Setting(parent)
+				.setName("Form")
+				.setDesc("Its title, description and questions.")
+				.addButton((button) =>
+					button.setButtonText("Edit form…").onClick(() => {
+						new FormEditorModal(
+							this.app,
+							schema,
+							{
+								title: this.title,
+								description: this.description,
+								questions: formQuestions(schema, this.questions),
+							},
+							(settings) => {
+								this.title = settings.title;
+								this.description = settings.description;
+								this.questions = settings.questions;
+							}
+						).open();
+					})
+				);
 			return;
 		}
 
@@ -593,7 +625,12 @@ export class InsertViewModal extends Modal {
 			.filter(Boolean);
 		if (properties.length > 0) lines.push(`properties: [${properties.join(", ")}]`);
 		if (this.limit) lines.push(`limit: ${this.limit}`);
-		if (this.title.trim()) lines.push(`title: ${this.title.trim()}`);
+		// Written whatever the view, so switching away and back loses nothing.
+		if (this.description) lines.push(`description: ${JSON.stringify(this.description)}`);
+		if (this.questions) lines.push(`questions: ${JSON.stringify(this.questions)}`);
+		const title = this.title.trim();
+		// A form's title is free text, which bare YAML would not survive.
+		if (title) lines.push(`title: ${this.viewType === "form" ? JSON.stringify(title) : title}`);
 
 		return lines.join("\n");
 	}
@@ -783,7 +820,9 @@ export class InsertChartModal extends Modal {
 			.setName("Group by")
 			.setDesc("Each value of this property becomes a bar or slice.")
 			.addDropdown((dropdown) => {
-				for (const prop of schema.properties) dropdown.addOption(prop.id, prop.name);
+				for (const prop of schema.properties) {
+					if (prop.type !== "button") dropdown.addOption(prop.id, prop.name);
+				}
 				dropdown.setValue(this.groupBy).onChange((value) => {
 					this.groupBy = value;
 					redraw();
@@ -823,7 +862,9 @@ export class InsertChartModal extends Modal {
 			.setDesc("Optional second grouping, drawn as separate colours.")
 			.addDropdown((dropdown) => {
 				dropdown.addOption("", "None");
-				for (const prop of schema.properties) dropdown.addOption(prop.id, prop.name);
+				for (const prop of schema.properties) {
+					if (prop.type !== "button") dropdown.addOption(prop.id, prop.name);
+				}
 				dropdown.setValue(this.series).onChange((value) => {
 					this.series = value;
 					rebuild();
@@ -949,6 +990,8 @@ export class InsertChartModal extends Modal {
 /** Create a row in an existing database and open it. */
 export class NewRowModal extends Modal {
 	private name = "";
+	/** The template chosen in the dialog; left alone it is the database's default. */
+	private template: RowTemplate | null | undefined;
 
 	constructor(
 		app: App,
@@ -972,6 +1015,17 @@ export class NewRowModal extends Modal {
 			window.setTimeout(() => text.inputEl.focus(), 0);
 		});
 
+		const templates = this.schema.rowTemplates ?? [];
+		if (templates.length > 0) {
+			new Setting(contentEl).setName("Template").addDropdown((dropdown) => {
+				for (const template of templates) dropdown.addOption(template.id, template.name);
+				dropdown.addOption("", "Blank");
+				dropdown
+					.setValue(defaultRowTemplate(this.schema)?.id ?? "")
+					.onChange((id) => (this.template = templates.find((t) => t.id === id) ?? null));
+			});
+		}
+
 		const footer = new Setting(contentEl);
 		footer.addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()));
 		footer.addButton((b) =>
@@ -983,7 +1037,7 @@ export class NewRowModal extends Modal {
 	}
 
 	private async submit(): Promise<void> {
-		const file = await this.store.createRow(this.schema, this.name || "Untitled");
+		const file = await this.store.createRow(this.schema, this.name || "Untitled", {}, this.template);
 		this.close();
 		if (file) this.onCreated(file);
 	}
