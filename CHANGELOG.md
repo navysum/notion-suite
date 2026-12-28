@@ -3,6 +3,14 @@
 All notable changes to this plugin are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- **A card dragged by finger while its board is drawn again** (a sync, an edit elsewhere)
+  now says "The board changed while you were dragging. Drag the card again." instead of
+  doing nothing.
+
 ## 1.11.1
 
 ### Fixed

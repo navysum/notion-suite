@@ -13,7 +13,7 @@ import { all, click, host, installDom } from "./dom";
 
 installDom();
 
-import { dismissModal, pressButton } from "obsidian";
+import { dismissModal, Notice, pressButton } from "obsidian";
 import { deleteRowAndAsk, openRow, ViewContext } from "../src/views/context";
 import { renderDatabaseView } from "../src/views/renderer";
 import { DatabaseStore } from "../src/db/store";
@@ -372,6 +372,43 @@ test("a card dragged by finger to a column of its own board still moves", async 
 		written.map((w) => `${w.path}:${w.property}=${String(w.value)}`),
 		["Databases/Tasks/Launch.md:status=Done"]
 	);
+});
+
+test("a board drawn again during a finger drag says so, and writes nothing", async () => {
+	const { store, written } = fakeStore(family());
+	const container = host();
+	document.body.appendChild(container);
+	const ctx = {
+		app: { workspace: fakeWorkspace([]).workspace },
+		store,
+		schema,
+		sourcePath: "Note.md",
+		refresh: () => undefined,
+	} as unknown as ViewContext;
+	renderDatabaseView(container, ctx, board);
+	const card = all(container, ".nfo-card").find((el) => el.textContent?.includes("Launch"));
+	assert.ok(card);
+	const pointer = (el: Element | Document, type: string, x: number) => {
+		const evt = new Event(type, { bubbles: true, cancelable: true });
+		Object.assign(evt, { clientX: x, clientY: 0, pointerType: "touch", pointerId: 1, button: 0 });
+		el.dispatchEvent(evt);
+	};
+	pointer(card, "pointerdown", 0);
+	await new Promise((resolve) => setTimeout(resolve, 600));
+	// A sync or an edit elsewhere redraws the board under the finger.
+	container.empty();
+	renderDatabaseView(container, ctx, board);
+	const done = all(container, ".nfo-board-column")
+		.find((col) => col.textContent?.startsWith("Done"))
+		?.querySelector(".nfo-board-cards");
+	assert.ok(done);
+	(document as unknown as { elementFromPoint: () => Element | null }).elementFromPoint = () => done;
+	const before = Notice.shown.length;
+	pointer(document, "pointermove", 60);
+	pointer(document, "pointerup", 60);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.deepEqual(written, []);
+	assert.match(Notice.shown.slice(before).map((n) => n.message).join(), /changed while you were dragging/);
 });
 
 /* ---------------------------------------------------------- bulk delete */

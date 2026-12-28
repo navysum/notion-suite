@@ -482,7 +482,11 @@ function renderCard(
 			if (!list || target === null || target === undefined || !groupProp) return;
 			// Only this board's own columns: another board's column names a value
 			// of another property, perhaps of another database.
-			if (closestMatch(list, ".nfo-board") !== closestMatch(card, ".nfo-board")) return;
+			if (closestMatch(list, ".nfo-board") !== closestMatch(card, ".nfo-board")) {
+				// A board drawn again under the finger leaves this card behind: say so, not nothing.
+				if (!card.isConnected) new Notice("The board changed while you were dragging. Drag the card again.");
+				return;
+			}
 
 			// Dropped onto a card: land beside it, so reordering works by
 			// finger too. Onto the column's empty space: land at the end.
