@@ -323,6 +323,10 @@ colors:
   - orange Priority when Priority >= 3 and Status is not Done
 ```
 
+A rule that a sentence cannot hold exactly, such as one for a property called
+“When” or a value containing “and”, is written out in full instead:
+`{color: red, property: When, when: {all: [{property: Team, operator: is, value: R and D}]}}`.
+
 **Form** — questions instead of rows. A title, an optional description and one
 question per property; **Submit** creates a row (with the default row template
 filling what was left blank) and offers another. A send that fails keeps what was

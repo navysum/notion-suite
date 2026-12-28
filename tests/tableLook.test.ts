@@ -24,7 +24,7 @@ import { applyFilter } from "../src/db/query";
 import { createInlineRow } from "../src/views/table";
 import { DatabaseStore } from "../src/db/store";
 import { toISODate } from "../src/utils/dates";
-import { ColorRule, DatabaseRow, DatabaseSchema, VIEW_TYPES, ViewConfig } from "../src/types";
+import { ColorRule, DatabaseRow, DatabaseSchema, FilterGroup, FilterNode, VIEW_TYPES, ViewConfig } from "../src/types";
 
 function day(offset: number): string {
 	const d = new Date();
@@ -364,6 +364,58 @@ test("rules survive the trip to a block and back", () => {
 	for (let i = 0; i < rules.length; i++) {
 		assert.deepEqual(applyFilter(schema, rows, back[i].filter), applyFilter(schema, rows, rules[i].filter));
 	}
+});
+
+/** A sentence cannot hold all of these; whatever is written has to read back the same. */
+test("rules with awkward names and values read back exactly", () => {
+	const awkward = [
+		"When", "when", "a when b", "R and D", "this or that", "and", "or", "is", "x is y", 'say "hi"', "it's",
+		"'quoted'", "a, b", "#tag", "a # b", "key: value", "(a", "a) or (b", "[x]", "{y}", " padded ", "", "true",
+		"yes", "3", "-", "back\\slash", "two\nlines", ">= 3", "contains", "Due before today", "$& $1",
+	];
+	const both = (one: FilterNode, conjunction: "and" | "or" = "and"): FilterGroup => ({
+		conjunction,
+		rules: [one, { property: "Status", operator: "is", value: "Done" }],
+	});
+	const rules: ColorRule[] = awkward.flatMap((word): ColorRule[] => [
+		{ color: "red", filter: both({ property: "Team", operator: "is", value: word }) },
+		{ color: "blue", filter: both({ property: "Team", operator: "is_not", value: word }, "or") },
+		...(word
+			? [
+					{ color: "green" as const, property: word, filter: both({ property: "Due", operator: "is_not_empty" }) },
+					{ color: "gray" as const, filter: both({ property: word, operator: "is_empty" }) },
+				]
+			: []),
+		{ color: "pink", filter: both(both({ property: "Team", operator: "contains", value: word }, "or")) },
+	]);
+	rules.push(
+		{ color: "red", filter: { conjunction: "and", rules: [{ property: "n", operator: "gte", value: 3 }] } },
+		{ color: "red", filter: { conjunction: "or", rules: [{ property: "n", operator: "is", value: true }] } }
+	);
+	for (const each of rules) {
+		const value = colorRulesValue([each]);
+		assert.ok(!value.includes("\n"));
+		const back = parseViewBlock(setBlockKey("database: Tasks", "colors", value)).config!.colorRules;
+		assert.deepEqual(back, [each], value);
+	}
+	assert.deepEqual(
+		parseViewBlock(setBlockKey("database: Tasks", "colors", colorRulesValue(rules))).config!.colorRules,
+		rules
+	);
+	// An ordinary rule stays a sentence somebody can edit.
+	assert.equal(colorRulesValue(rulesOf("red Due when Due before today")), '["red Due when Due before today"]');
+});
+
+test("a spelled-out rule that makes no sense is dropped", () => {
+	const colors = (value: unknown) =>
+		parseViewBlock(`database: Tasks\ncolors: ${JSON.stringify(value)}`).config!.colorRules;
+	const when = { property: "Status", operator: "is", value: "Done" };
+	assert.equal(colors([{ color: "red", when }])?.length, 1);
+	assert.equal(colors([{ color: "mauve", when }]), undefined);
+	assert.equal(colors([{ color: "red" }]), undefined);
+	assert.equal(colors([{ color: "red", when: { ...when, operator: "resembles" } }]), undefined);
+	assert.equal(colors([{ color: "red", when: { ...when, operator: "constructor" } }]), undefined);
+	assert.equal(colors([{ color: "red", when: { operator: "is" } }]), undefined);
 });
 
 test("relative dates and 'is not' pick the right rows", () => {
