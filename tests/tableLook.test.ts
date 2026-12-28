@@ -671,6 +671,13 @@ test("text that bare YAML would misread is quoted by both dialogs", () => {
 	new InsertChartModal({} as never, store, (_block, next) => (body = next), chart).open();
 	pressButton("Save");
 	assert.match(body, /^title: "Bugs: new"$/m);
+
+	const awkward = parseChartBlock('database: Tasks\ngroup: "#1"\naggregate: sum\nvalue: "Cost: net"\nseries: "#2"').config!;
+	openModals.length = 0;
+	new InsertChartModal({} as never, store, (_block, next) => (body = next), awkward).open();
+	pressButton("Save");
+	const back = parseChartBlock(body).config!;
+	assert.deepEqual([back.groupBy, back.value, back.series], ["#1", "Cost: net", "#2"], body);
 });
 
 test("the parts of a block that cannot be told apart stop the save", () => {
@@ -751,6 +758,26 @@ test("a block inside a list or callout is found in it, unless the note has moved
 		const stale = await editBlock(text, 0, to, undefined, `new line\n${text}`);
 		assert.equal(stale.after, text);
 		assert.equal(stale.ok, false);
+	}
+});
+
+/** One that cannot be read must not leave the other looking like the only one. */
+test("two blocks in one list or callout are never taken for each other", async () => {
+	const settings = (name: string, lead: string) => `${lead}database: ${name}\n${lead}view: board\n`;
+	const inCallout = "> ```notion-db\n" + settings("B", "> ") + "> ```";
+	const inList = "- ```notion-db\n" + settings("B", "  ") + "  ```";
+	for (const text of [
+		"> [!note] T\n> ```notion-db\n>database: A\n> view: board\n> ```\n>\n" + inCallout,
+		"- > ```notion-db\n" + settings("A", "  > ") + "  > ```\n" + inList,
+		"- - ```notion-db\n" + settings("A", "    ") + "    ```\n" + inList,
+		"- ````md\n  ```notion-db\n" + settings("A", "  ") + "  ```\n  ````\n- > ```notion-db\n" + settings("B", "  > ") + "  > ```",
+		"> [!note] T\n" + inCallout + "\n>\n> ```notion-db\n" + settings("A", "> ").trimEnd(),
+		"- ```notion-db\n" + settings("A", "  ") + inList,
+	]) {
+		const { ok, after, said } = await editBlock(text, 0, text.split("\n").length - 1, () => "database: C");
+		assert.equal(after, text);
+		assert.equal(ok, false);
+		assert.match(said, /Couldn't tell which block this is/);
 	}
 });
 

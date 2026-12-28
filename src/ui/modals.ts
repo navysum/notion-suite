@@ -962,13 +962,13 @@ export class InsertChartModal extends Modal {
 		const lines = [
 			`database: ${yamlText(schema.name)}`,
 			`chart: ${this.kind}`,
-			`group: ${this.groupBy}`,
+			`group: ${yamlText(this.groupBy)}`,
 			`aggregate: ${this.aggregation}`,
 		];
 		if (this.aggregation !== "count" && this.valueProperty) {
-			lines.push(`value: ${this.valueProperty}`);
+			lines.push(`value: ${yamlText(this.valueProperty)}`);
 		}
-		if (this.series) lines.push(`series: ${this.series}`);
+		if (this.series) lines.push(`series: ${yamlText(this.series)}`);
 		if (this.stacked && this.series) lines.push("stacked: true");
 
 		const filters = this.filterText

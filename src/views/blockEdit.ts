@@ -195,6 +195,9 @@ export async function updateBlockBody(
  * on since (`current` false): the lines could then hold somebody else's block.
  */
 function locate(lines: string[], from: number, to: number, language: string, current: boolean): Located | null {
+	// Counted by their fences alone, as one that cannot be read may be the one that was clicked.
+	const opens = new RegExp(`(?:\`{3,}|~{3,})\\s*${language}(?![^\\s\`{])`);
+	if (lines.slice(from, to + 1).filter((line) => opens.test(line)).length > 1) return null;
 	const whole = blockAt(lines, from, to, language);
 	if (whole) return { ...whole, start: from, end: to };
 	if (!current) return null;
