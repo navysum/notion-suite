@@ -9,6 +9,7 @@ import {
 	ViewConfig,
 } from "../types";
 import { coerce } from "./value";
+import { keepTime, reminderKeyFor } from "./reminder";
 import { RowResolver } from "./resolve";
 import { csvFileName, rowsToCsv } from "./csv";
 import { nextDateFor, parseRecurrence } from "./recur";
@@ -314,7 +315,7 @@ export class DatabaseStore extends Events {
 
 	// --- row reading ------------------------------------------------------
 
-	private folderFiles(folder: string): TFile[] {
+	folderFiles(folder: string): TFile[] {
 		const node = this.app.vault.getAbstractFileByPath(normalizePath(folder));
 		if (!(node instanceof TFolder)) return [];
 		const files: TFile[] = [];
@@ -383,16 +384,33 @@ export class DatabaseStore extends Events {
 		schema: DatabaseSchema,
 		rowPath: string,
 		propertyId: string,
-		value: unknown
+		value: unknown,
+		keepClock = true
 	): Promise<void> {
-		return this.inTurn(() => this.write(schema, rowPath, propertyId, value));
+		return this.inTurn(() => this.write(schema, rowPath, propertyId, value, keepClock));
+	}
+
+	/** Give one row its own reminder for a date property, or "" to follow the property. */
+	setReminder(rowPath: string, propertyId: string, reminder: string): Promise<void> {
+		return this.inTurn(async () => {
+			const file = this.getFile(rowPath);
+			if (!file) return;
+			const key = reminderKeyFor(propertyId);
+			await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
+				if (reminder) frontmatter[key] = reminder;
+				else delete frontmatter[key];
+			});
+			this.remember(file, key, reminder || undefined);
+			this.invalidate();
+		});
 	}
 
 	private async write(
 		schema: DatabaseSchema,
 		rowPath: string,
 		propertyId: string,
-		value: unknown
+		value: unknown,
+		keepClock: boolean
 	): Promise<void> {
 		const file = this.getFile(rowPath);
 		if (!file) return;
@@ -406,6 +424,8 @@ export class DatabaseStore extends Events {
 		let previous: unknown;
 		await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
 			previous = frontmatter[propertyId];
+			// The date pickers know nothing of times; picking a day must not drop one.
+			if (keepClock && prop?.type === "date") value = keepTime(previous, value);
 			if (value === null || value === undefined || value === "") delete frontmatter[propertyId];
 			else frontmatter[propertyId] = value;
 		});
@@ -586,14 +606,20 @@ export class DatabaseStore extends Events {
 		// it and with the date moved on. Copying rather than starting blank is
 		// the point: the whole row is the template.
 		const seed: Record<string, unknown> = {};
+		// Times of day and a row's own reminders live only in the note.
+		const file = this.app.vault ? this.getFile(rowPath) : null;
+		const raw = (key: string): unknown => (file ? this.readRaw(file, key) : undefined);
 		for (const prop of schema.properties) {
+			if (prop.type === "date") seed[reminderKeyFor(prop.id)] = raw(reminderKeyFor(prop.id));
 			if (DERIVED_TYPES.includes(prop.type) || prop.type === "uniqueid") continue;
 			if (prop.id === config.trigger) continue;
 			if (prop.id === config.date) continue;
 			const current = row.values[prop.id];
-			if (current !== null && current !== undefined && current !== "") seed[prop.id] = current;
+			if (current !== null && current !== undefined && current !== "") {
+				seed[prop.id] = prop.type === "date" ? keepTime(raw(prop.id), current) : current;
+			}
 		}
-		seed[config.date] = nextDate;
+		seed[config.date] = keepTime(raw(config.date), nextDate);
 		seed[config.trigger] = false;
 
 		await this.createRow(schema, row.name, seed);

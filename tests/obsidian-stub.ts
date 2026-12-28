@@ -104,7 +104,15 @@ export class Events {
 
 export const normalizePath = (p: string): string => p;
 export class Notice {
-	constructor(public message: string) {}
+	/** Every notice raised, so a test can read and press what is on it. */
+	static shown: Notice[] = [];
+	messageEl: HTMLElement = makeEl();
+	constructor(
+		public message: string,
+		public duration?: number
+	) {
+		Notice.shown.push(this);
+	}
 }
 export class TFile {}
 export class MarkdownView {}
@@ -233,6 +241,7 @@ export const openModals: Modal[] = [];
 
 export class Modal {
 	contentEl: HTMLElement = makeEl();
+	constructor(public app?: unknown) {}
 	open(): void {
 		openModals.push(this);
 		this.onOpen();
@@ -333,6 +342,9 @@ class StubButtonComponent implements StubButton {
 	setWarning(): this {
 		this.warning = true;
 		return this;
+	}
+	setDestructive(): this {
+		return this.setWarning();
 	}
 	setIcon(): this {
 		return this;

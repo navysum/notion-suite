@@ -34,6 +34,7 @@ import { SIDEBAR_VIEW_TYPE, DatabaseSidebarView } from "./views/sidebar";
 import { renderBreadcrumb, renderTableOfContents } from "./views/pageBlocks";
 import { registerBanners } from "./ui/pageBanner";
 import { registerPropertyPanel } from "./ui/propertyPanel";
+import { registerReminders } from "./ui/reminders";
 import { registerBasesBoard } from "./bases/boardView";
 import { PageStyleModal } from "./ui/pageStyleModal";
 import { createStarterWorkspace } from "./ui/starter";
@@ -106,6 +107,7 @@ export default class NotionForObsidian extends Plugin {
 		// Obsidian ships its own database feature now. Rather than compete with
 		// it, the board is offered as a view type inside any Base.
 		registerBasesBoard(this);
+		registerReminders(this, this.store, () => this.settings);
 
 		this.registerVaultListeners();
 		this.registerCommands();

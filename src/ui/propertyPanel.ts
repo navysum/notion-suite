@@ -5,6 +5,7 @@ import { renderCell } from "../views/cells";
 import { ViewContext } from "../views/context";
 import { iconForType } from "../views/table";
 import { PropertyModal } from "./propertyModal";
+import { ReminderModal } from "./reminders";
 
 /**
  * A row's properties, at the top of its own note.
@@ -97,6 +98,16 @@ function drawPanel(
 
 		const value = line.createDiv({ cls: "nfo-props-value" });
 		renderCell(value, ctx, row, prop);
+		if (prop.type === "date") {
+			const bell = value.createEl("button", {
+				cls: "clickable-icon nfo-props-bell",
+				attr: { "aria-label": `Reminder for ${prop.name}` },
+			});
+			setIcon(bell, "bell");
+			bell.addEventListener("click", () => {
+				new ReminderModal(app, store, schema, sourcePath, prop.id, refresh).open();
+			});
+		}
 	}
 
 	const add = panel.createDiv({ cls: "nfo-props-add" });

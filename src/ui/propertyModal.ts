@@ -15,6 +15,7 @@ import {
 } from "../types";
 import { autoColor } from "../utils/dom";
 import { CURRENCIES, defaultCurrency } from "../db/currency";
+import { reminderFields } from "./reminders";
 
 /**
  * Point a dropdown at `preferred` if that is a real option, else at the first
@@ -147,6 +148,16 @@ export class PropertyModal extends Modal {
 	private renderTypeOptions(parent: HTMLElement): void {
 		parent.empty();
 		const type = this.draft.type;
+
+		if (type === "date") {
+			reminderFields(
+				parent,
+				this.draft.reminder ?? "",
+				(value) => (this.draft.reminder = value || undefined),
+				"No reminder",
+				false
+			);
+		}
 
 		if (type === "status") {
 			new Setting(parent)
@@ -451,6 +462,8 @@ export class PropertyModal extends Modal {
 			new Notice("Choose which database this relation points at.");
 			return;
 		}
+
+		if (this.draft.type !== "date") delete this.draft.reminder;
 
 		const draft = this.draft;
 		const asParent = this.asParentLink;

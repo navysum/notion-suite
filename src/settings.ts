@@ -30,6 +30,9 @@ export interface NotionSettings {
 	showRowNumbers: boolean;
 	showDatabaseIcons: boolean;
 	showViewNames: boolean;
+	/** `HH:mm`: when a date without a time reminds. */
+	reminderTime: string;
+	systemNotifications: boolean;
 	databases: DatabaseSchema[];
 }
 
@@ -49,6 +52,8 @@ export const DEFAULT_SETTINGS: NotionSettings = {
 	showRowNumbers: false,
 	showDatabaseIcons: true,
 	showViewNames: true,
+	reminderTime: "09:00",
+	systemNotifications: false,
 	databases: [],
 };
 
@@ -78,6 +83,11 @@ export class NotionSettingTab extends PluginSettingTab {
 		const settings = this.plugin.settings as unknown as Record<string, unknown>;
 		settings[key] = value;
 		await this.plugin.saveSettings();
+		// Permission has to be asked for from something the person did.
+		if (key === "systemNotifications" && value && typeof Notification !== "undefined") {
+			const answer = await Notification.requestPermission();
+			if (answer !== "granted") new Notice("System notifications are not allowed for this app.");
+		}
 		// Some of these settings are expressed as body classes, not behaviour.
 		this.plugin.applyBodyClasses();
 	}
@@ -219,6 +229,31 @@ export class NotionSettingTab extends PluginSettingTab {
 						action: () => {
 							new ImportFolderModal(this.app, this.plugin.store, () => this.update()).open();
 						},
+					},
+				],
+			},
+			{
+				type: "group",
+				heading: "Reminders",
+				items: [
+					{
+						name: "Time of day",
+						desc: "When a date with no time reminds you, as HH:mm on a 24-hour clock.",
+						aliases: ["reminder", "due", "morning"],
+						control: {
+							type: "text",
+							key: "reminderTime",
+							placeholder: "09:00",
+							defaultValue: "09:00",
+							validate: (value) =>
+								/^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? undefined : "Enter a time such as 09:00.",
+						},
+					},
+					{
+						name: "System notifications",
+						desc: "Also tell your computer about a reminder, while Obsidian is open.",
+						aliases: ["reminder", "desktop", "alert", "push"],
+						control: { type: "toggle", key: "systemNotifications", defaultValue: false },
 					},
 				],
 			},
