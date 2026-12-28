@@ -103,8 +103,12 @@ export class Events {
 }
 
 export const normalizePath = (p: string): string => p;
+/** Every message shown, for a test to read back. */
+export const notices: string[] = [];
 export class Notice {
-	constructor(public message: string) {}
+	constructor(public message: string) {
+		notices.push(message);
+	}
 }
 export class TFile {}
 export class MarkdownView {}

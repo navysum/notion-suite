@@ -31,6 +31,8 @@ export function csvField(value: string): string {
 }
 
 export function rowsToCsv(rows: DatabaseRow[], properties: PropertyDef[]): string {
+	// A button holds no value, so it has no column.
+	properties = properties.filter((prop) => prop.type !== "button");
 	const header = ["Name", ...properties.map((prop) => prop.name)];
 	const lines = [header.map(csvField).join(",")];
 

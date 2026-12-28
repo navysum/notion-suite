@@ -1,4 +1,5 @@
 import type { Automation } from "./db/automation";
+import type { ButtonConfig } from "./db/button";
 /**
  * Core data model.
  *
@@ -26,7 +27,8 @@ export type PropertyType =
 	| "uniqueid"
 	| "formula"
 	| "created"
-	| "updated";
+	| "updated"
+	| "button";
 
 export const PROPERTY_TYPES: PropertyType[] = [
 	"text",
@@ -47,6 +49,7 @@ export const PROPERTY_TYPES: PropertyType[] = [
 	"formula",
 	"created",
 	"updated",
+	"button",
 ];
 
 export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
@@ -68,6 +71,7 @@ export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
 	formula: "Formula",
 	created: "Created time",
 	updated: "Last edited time",
+	button: "Button",
 };
 
 /** Notion's select-option palette, mapped onto CSS custom properties. */
@@ -206,6 +210,8 @@ export interface PropertyDef {
 	idPrefix?: string;
 	/** For `formula`: an expression evaluated per row. */
 	formula?: string;
+	/** For `button`: what it says and what it does. It holds no value. */
+	button?: ButtonConfig;
 	numberFormat?: "plain" | "percent" | "currency";
 	/**
 	 * ISO code for a currency-formatted number, e.g. `GBP`. Absent means the

@@ -15,6 +15,8 @@ import {
 } from "../types";
 import { autoColor } from "../utils/dom";
 import { CURRENCIES, defaultCurrency } from "../db/currency";
+import { buttonProblem } from "../db/button";
+import { renderButtonEditor } from "./buttonEditor";
 
 /**
  * Point a dropdown at `preferred` if that is a real option, else at the first
@@ -233,6 +235,8 @@ export class PropertyModal extends Modal {
 			}
 		}
 
+		if (type === "button") renderButtonEditor(parent, this.store, this.schema, this.draft);
+
 		if (type === "formula") {
 			new Setting(parent)
 				.setName("Expression")
@@ -370,7 +374,7 @@ export class PropertyModal extends Modal {
 
 		// Anything derived on the far side is still fine to roll up: it is
 		// resolved before this rollup reads it.
-		const candidates = target.properties;
+		const candidates = target.properties.filter((prop) => prop.type !== "button");
 		this.draft.rollupProperty = this.draft.rollupProperty ?? ROLLUP_TITLE_KEY;
 
 		new Setting(parent)
@@ -450,6 +454,18 @@ export class PropertyModal extends Modal {
 		if (this.draft.type === "relation" && !this.draft.relationDatabaseId) {
 			new Notice("Choose which database this relation points at.");
 			return;
+		}
+
+		if (this.draft.type === "button") {
+			this.draft.button ??= { label: "", actions: [], confirm: false };
+			const problem = buttonProblem(this.draft.button);
+			if (problem) {
+				new Notice(problem);
+				return;
+			}
+			this.draft.button.label = this.draft.button.label.trim() || name;
+		} else {
+			delete this.draft.button;
 		}
 
 		const draft = this.draft;

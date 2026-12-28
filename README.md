@@ -394,6 +394,7 @@ sort:
 | `formula` | computed | read-only, see below |
 | `uniqueid` | a number, with an optional prefix | assigned once, never reused |
 | `created` / `updated` | from the file itself | read-only |
+| `button` | nothing | click to run its actions, see below |
 
 ### Relations and rollups
 
@@ -457,6 +458,22 @@ moment you change an hour count on any task.
 **Step 3 — try a different calculation.** Add another rollup called `Progress`,
 same relation, property `Done`, calculate **Percent checked**. That's a live
 completion percentage per project, computed from the task notes themselves.
+
+### Buttons
+
+A **Button** property is a label and a list of actions that run on its row:
+
+- **Set a property**: a fixed value, today or now, flip a checkbox, or add to a number.
+- **Create a row**, here or in another database, optionally linked back to this one.
+- **Open the row**, or **open a link** (`https`, `http`, `obsidian` or `mailto` only).
+
+Set it up in the property dialog. The actions run in order, through the same write
+path as editing a cell, so relations and rules follow. If one fails, the rest do
+not run and you are told what already had. Turn on **Ask before changing more than
+this row** to confirm buttons that create rows or write to linked notes.
+
+A button holds no value: nothing is written to the note, and it cannot be filtered,
+sorted, grouped, rolled up or exported. It cannot run code or commands.
 
 ### What you can calculate
 

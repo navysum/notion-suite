@@ -163,6 +163,7 @@ function renderCalculationRow(
 
 	for (const prop of properties) {
 		const cell = tr.createEl("td", { cls: "nfo-td nfo-calc-cell" });
+		if (prop.type === "button") continue;
 		const how = chosen[prop.id];
 
 		const button = cell.createDiv({ cls: "nfo-calc-pick" });
@@ -639,25 +640,28 @@ function propertyMenu(
 	prop: PropertyDef
 ): void {
 	const menu = new Menu();
-	menu.addItem((item) =>
-		item
-			.setTitle("Sort ascending")
-			.setIcon("arrow-up")
-			.onClick(() => {
-				view.sorts = [{ property: prop.id, direction: "asc" }];
-				ctx.refresh();
-			})
-	);
-	menu.addItem((item) =>
-		item
-			.setTitle("Sort descending")
-			.setIcon("arrow-down")
-			.onClick(() => {
-				view.sorts = [{ property: prop.id, direction: "desc" }];
-				ctx.refresh();
-			})
-	);
-	menu.addSeparator();
+	// A button holds no value to sort by.
+	if (prop.type !== "button") {
+		menu.addItem((item) =>
+			item
+				.setTitle("Sort ascending")
+				.setIcon("arrow-up")
+				.onClick(() => {
+					view.sorts = [{ property: prop.id, direction: "asc" }];
+					ctx.refresh();
+				})
+		);
+		menu.addItem((item) =>
+			item
+				.setTitle("Sort descending")
+				.setIcon("arrow-down")
+				.onClick(() => {
+					view.sorts = [{ property: prop.id, direction: "desc" }];
+					ctx.refresh();
+				})
+		);
+		menu.addSeparator();
+	}
 	menu.addItem((item) =>
 		item
 			.setTitle("Edit property…")
@@ -718,6 +722,8 @@ export function iconForType(type: string): string {
 			return "hash";
 		case "formula":
 			return "sigma";
+		case "button":
+			return "mouse-pointer-click";
 		default:
 			return "text";
 	}

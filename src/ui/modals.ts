@@ -694,7 +694,9 @@ export class InsertChartModal extends Modal {
 			.setName("Group by")
 			.setDesc("Each value of this property becomes a bar or slice.")
 			.addDropdown((dropdown) => {
-				for (const prop of schema.properties) dropdown.addOption(prop.id, prop.name);
+				for (const prop of schema.properties) {
+					if (prop.type !== "button") dropdown.addOption(prop.id, prop.name);
+				}
 				dropdown.setValue(this.groupBy).onChange((value) => {
 					this.groupBy = value;
 					redraw();
@@ -734,7 +736,9 @@ export class InsertChartModal extends Modal {
 			.setDesc("Optional second grouping, drawn as separate colours.")
 			.addDropdown((dropdown) => {
 				dropdown.addOption("", "None");
-				for (const prop of schema.properties) dropdown.addOption(prop.id, prop.name);
+				for (const prop of schema.properties) {
+					if (prop.type !== "button") dropdown.addOption(prop.id, prop.name);
+				}
 				dropdown.setValue(this.series).onChange((value) => {
 					this.series = value;
 					rebuild();

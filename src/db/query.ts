@@ -24,7 +24,8 @@ function matchesRule(schema: DatabaseSchema, row: DatabaseRow, rule: FilterRule)
 	// `Name` is not a frontmatter key -- it is the note's own title.
 	const isName = rule.property.trim().toLowerCase() === "name";
 	const prop = findProperty(schema, rule.property);
-	if (!prop && !isName) return true;
+	// A button holds no value, so a rule about one says nothing.
+	if ((!prop && !isName) || prop?.type === "button") return true;
 
 	const actual = isName ? row.name : row.values[prop!.id];
 	const expected = rule.value;
@@ -159,7 +160,7 @@ export function applySorts(
 	for (const sort of sorts) {
 		const isName = sort.property.trim().toLowerCase() === "name";
 		const prop = findProperty(schema, sort.property);
-		if (!prop && !isName) continue;
+		if ((!prop && !isName) || prop?.type === "button") continue;
 		resolved.push({
 			prop: prop ?? { id: "name", name: "Name", type: "text" },
 			isName,
@@ -233,7 +234,8 @@ export function groupRows(
 	groupBy: string,
 	options: { dateBuckets?: boolean } = {}
 ): RowGroup[] {
-	const prop = findProperty(schema, groupBy);
+	const found = findProperty(schema, groupBy);
+	const prop = found?.type === "button" ? undefined : found;
 	const buckets = new Map<string, DatabaseRow[]>();
 	const push = (key: string, row: DatabaseRow) => {
 		const existing = buckets.get(key);

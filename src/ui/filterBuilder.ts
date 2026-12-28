@@ -69,7 +69,7 @@ function operatorsFor(prop: PropertyDef | undefined): FilterOperator[] {
 
 /** Properties a filter can sensibly test. Derived values are fair game; they read fine. */
 function filterable(schema: DatabaseSchema): PropertyDef[] {
-	return schema.properties.filter((p) => !p.hidden);
+	return schema.properties.filter((p) => !p.hidden && p.type !== "button");
 }
 
 export class FilterBuilder {

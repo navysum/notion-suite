@@ -17,8 +17,8 @@ import { firedBy, resolveValue } from "./automation";
 import { autoColor } from "../utils/dom";
 import { asText, linkTarget } from "../utils/text";
 
-/** Property types whose value is computed on read and never stored in a note. */
-export const DERIVED_TYPES: PropertyType[] = ["formula", "rollup", "created", "updated"];
+/** Property types never stored in a note: computed on read, or holding nothing at all. */
+export const DERIVED_TYPES: PropertyType[] = ["formula", "rollup", "created", "updated", "button"];
 
 /**
  * Format a unique ID. The prefix is cosmetic; the number is what is stored,
@@ -346,8 +346,8 @@ export class DatabaseStore extends Events {
 					values[prop.id] = new Date(file.stat.ctime).toISOString().slice(0, 10);
 				} else if (prop.type === "updated") {
 					values[prop.id] = new Date(file.stat.mtime).toISOString().slice(0, 10);
-				} else if (prop.type === "formula" || prop.type === "rollup") {
-					values[prop.id] = null; // derived; the resolver fills these in
+				} else if (DERIVED_TYPES.includes(prop.type)) {
+					values[prop.id] = null; // the resolver fills in the derived ones
 				} else {
 					values[prop.id] = coerce(prop, (frontmatter as Record<string, unknown>)[prop.id]);
 				}
@@ -390,14 +390,31 @@ export class DatabaseStore extends Events {
 		propertyId: string,
 		value: unknown
 	): Promise<void> {
-		return this.inTurn(() => this.write(schema, rowPath, propertyId, value));
+		return this.inTurn(() => this.write(schema, rowPath, propertyId, () => value));
+	}
+
+	/**
+	 * Write a property worked out from what the note holds at that moment, which
+	 * the cache may not yet know. Resolves to what was written.
+	 */
+	async changeValue(
+		schema: DatabaseSchema,
+		rowPath: string,
+		propertyId: string,
+		change: (previous: unknown) => unknown
+	): Promise<unknown> {
+		let written: unknown;
+		await this.inTurn(() =>
+			this.write(schema, rowPath, propertyId, (previous) => (written = change(previous)))
+		);
+		return written;
 	}
 
 	private async write(
 		schema: DatabaseSchema,
 		rowPath: string,
 		propertyId: string,
-		value: unknown
+		change: (previous: unknown) => unknown
 	): Promise<void> {
 		const file = this.getFile(rowPath);
 		if (!file) return;
@@ -409,8 +426,10 @@ export class DatabaseStore extends Events {
 		// was unlinked, and a rule fires on the change rather than on the state.
 		// From the note and not the cache, which lags behind an edit just made.
 		let previous: unknown;
+		let value: unknown;
 		await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
 			previous = frontmatter[propertyId];
+			value = change(previous);
 			if (value === null || value === undefined || value === "") delete frontmatter[propertyId];
 			else frontmatter[propertyId] = value;
 		});

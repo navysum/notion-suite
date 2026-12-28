@@ -5,6 +5,7 @@ import { autoColor, pill } from "../utils/dom";
 import { formatDate, toISODate } from "../utils/dates";
 import { runWrite, ViewContext, openRow } from "./context";
 import { RelationPickerModal } from "../ui/relationModal";
+import { renderButtonCell } from "./button";
 import { asText, asList, linkTarget } from "../utils/text";
 
 const READ_ONLY: string[] = ["formula", "rollup", "created", "updated", "uniqueid"];
@@ -32,6 +33,11 @@ export function renderCell(
 	cell.addClass("nfo-cell");
 	cell.addClass(`nfo-cell-${prop.type}`);
 	const value = row.values[prop.id];
+
+	if (prop.type === "button") {
+		renderButtonCell(cell, ctx, row, prop);
+		return;
+	}
 
 	if (READ_ONLY.includes(prop.type)) {
 		cell.addClass("nfo-cell-readonly");

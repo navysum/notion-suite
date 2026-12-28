@@ -2097,3 +2097,31 @@ body.nfo-typography hr {
 .nfo-automation-list {
 	margin: 6px 0 10px;
 }
+
+/* Button properties and their editor. */
+.nfo-button-cell {
+	font-size: var(--font-ui-smaller);
+}
+
+.nfo-button-editor,
+.nfo-actions {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.nfo-button-confirm,
+.nfo-action {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.nfo-action input,
+.nfo-action select {
+	font-size: var(--font-ui-smaller);
+	min-width: 0;
+	flex: 1;
+}
