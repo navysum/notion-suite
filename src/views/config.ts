@@ -14,6 +14,9 @@ import {
 	FilterNode,
 	MAX_FILTER_DEPTH,
 	isFilterGroup,
+	ColorRule,
+	OptionColor,
+	OPTION_COLORS,
 } from "../types";
 import { asKey, asText } from "../utils/text";
 
@@ -277,6 +280,49 @@ function nodeToText(node: FilterNode): string {
 	return `(${inner})`;
 }
 
+/** `red when Due before today` colours a row; `red Due when …` one property's cell. */
+const COLOR_RULE = /^(\S+)(?:\s+(.*?))??\s+when\s+(.+)$/i;
+
+function parseColorRules(raw: unknown): ColorRule[] | undefined {
+	if (!Array.isArray(raw)) return undefined;
+	const rules: ColorRule[] = [];
+	for (const entry of raw as unknown[]) {
+		const match = asText(entry).trim().match(COLOR_RULE);
+		if (!match) continue;
+		const color = match[1].toLowerCase() as OptionColor;
+		const filter = parseFilterLines(match[3]);
+		if (!OPTION_COLORS.includes(color) || !filter) continue;
+		rules.push(match[2] ? { color, property: match[2], filter } : { color, filter });
+	}
+	return rules.length > 0 ? rules : undefined;
+}
+
+/** A rule's condition on one line, which is also how it reads in a view. */
+export function conditionText(filter: FilterGroup): string {
+	return filterToText(filter).split("\n").join(" and ");
+}
+
+/**
+ * The value of a block's `colors:` key. Kept on one line because a single key is
+ * rewritten in place, and quoted so a comma or `#` in a condition survives YAML.
+ */
+export function colorRulesValue(rules: ColorRule[]): string {
+	const lines = rules.map((rule) =>
+		JSON.stringify(
+			[rule.color, rule.property, "when", conditionText(rule.filter)].filter(Boolean).join(" ")
+		)
+	);
+	return `[${lines.join(", ")}]`;
+}
+
+/** `true`/`false` or their YAML-ish spellings; anything else leaves the view alone. */
+function parseSwitch(raw: unknown): boolean | undefined {
+	const text = asKey(raw);
+	if (["true", "yes", "on"].includes(text)) return true;
+	if (["false", "no", "off"].includes(text)) return false;
+	return undefined;
+}
+
 const VIEW_TYPES: ViewType[] = ["table", "board", "gallery", "list", "calendar", "timeline"];
 
 /** Read `limits: {Doing: 3}` into a lookup. */
@@ -359,6 +405,9 @@ export function parseViewBlock(source: string): ParsedViewBlock {
 			? (String(raw.size) as "small" | "medium" | "large")
 			: undefined,
 		pageSize: raw.limit !== undefined ? Number(raw.limit) : undefined,
+		wrap: parseSwitch(raw.wrap),
+		freeze: parseSwitch(raw.freeze),
+		colorRules: parseColorRules(raw.colors ?? raw.colours),
 	};
 
 	return { config };

@@ -6,6 +6,7 @@ import { findProperty } from "../db/query";
 import { autoColor } from "../utils/dom";
 import { asText } from "../utils/text";
 import { SurfaceState } from "./viewState";
+import { colorItem, paint } from "./ruleColors";
 
 type TimelineScale = "day" | "week" | "month";
 
@@ -118,6 +119,13 @@ export function renderTimeline(
 		label.addEventListener("click", (evt) => openRow(ctx, row.path, evt));
 		label.addEventListener("contextmenu", (evt) => rowContextMenu(ctx, row.path, evt));
 
+		// The name list carries the note: a one-day bar is too small to hold words.
+		const colors = colorItem(ctx.schema, view, row, {
+			item: label,
+			title: label,
+			shown: [startProp.id, endProp?.id],
+		});
+
 		const track = body.createDiv({ cls: "nfo-timeline-track" });
 		track.style.backgroundSize = `${spec.width}px 100%`;
 
@@ -143,6 +151,8 @@ export function renderTimeline(
 			}
 		}
 
+		paint(bar, colors.cell.get("name") ?? colors.row);
+
 		const range = end && !sameDay(start, end)
 			? `${formatDate(start)} → ${formatDate(end)}`
 			: formatDate(start);
@@ -165,6 +175,7 @@ export function renderTimeline(
 		const list = section.createDiv({ cls: "nfo-timeline-unscheduled-list" });
 		for (const row of unscheduled) {
 			const chip = list.createDiv({ cls: "nfo-timeline-unscheduled-item", text: row.name });
+			colorItem(ctx.schema, view, row, { item: chip, title: chip });
 			chip.addEventListener("click", (evt) => openRow(ctx, row.path, evt));
 			chip.addEventListener("contextmenu", (evt) => rowContextMenu(ctx, row.path, evt));
 		}

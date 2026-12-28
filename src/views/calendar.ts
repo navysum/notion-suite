@@ -7,6 +7,7 @@ import { autoColor } from "../utils/dom";
 import { asText } from "../utils/text";
 import { SurfaceState } from "./viewState";
 import { runDetached } from "../utils/async";
+import { colorItem } from "./ruleColors";
 
 export function renderCalendar(
 	container: HTMLElement,
@@ -113,6 +114,7 @@ export function renderCalendar(
 					chip.addClass(`nfo-color-${option?.color ?? autoColor(asText(value))}`);
 				}
 			}
+			colorItem(ctx.schema, view, row, { item: chip, title: chip, shown: [dateProp.id] });
 			chip.addEventListener("click", (evt) => openRow(ctx, row.path, evt));
 			chip.addEventListener("contextmenu", (evt) => rowContextMenu(ctx, row.path, evt));
 		}

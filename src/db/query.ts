@@ -56,6 +56,12 @@ function matchesRule(schema: DatabaseSchema, row: DatabaseRow, rule: FilterRule)
 		}
 	}
 
+	// `Due is today` compares days; a text property holding the word is still text.
+	const dated = prop && ["date", "created", "updated"].includes(prop.type);
+	if (dated && asKey(expected) === "today" && ["is", "is_not"].includes(rule.operator)) {
+		return compareDates(actual, expected, "is") === (rule.operator === "is");
+	}
+
 	switch (rule.operator) {
 		case "is":
 			return looseEquals(actual, expected);
@@ -106,6 +112,8 @@ function compareDates(actual: unknown, expected: unknown, op: string): boolean {
 	const at = new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime();
 	const bt = new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime();
 	switch (op) {
+		case "is":
+			return at === bt;
 		case "before":
 			return at < bt;
 		case "after":

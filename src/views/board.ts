@@ -10,6 +10,7 @@ import { createInlineRow, renderTemplatePicker } from "./table";
 import { DEFAULT_ORDER_PROPERTY, positionFor, seedPositions, sortByOrder } from "../db/order";
 import { confirm } from "../ui/confirmModal";
 import { closestMatch, enableTouchDrag } from "../utils/drag";
+import { colorItem, markProp } from "./ruleColors";
 
 /**
  * Databases whose owner declined to set up manual ordering this session.
@@ -572,7 +573,9 @@ function renderCard(
 			chip.createSpan({ cls: "nfo-card-field-name", text: `${prop.name}:` });
 			chip.createSpan({ text: formatValue(prop, value) });
 		}
+		markProp(meta, prop.id);
 	}
+	colorItem(ctx.schema, view, row, { item: card, title, meta, shown: [groupProp?.id] });
 }
 
 export function coverUrl(ctx: ViewContext, row: DatabaseRow, propertyId: string): string | null {

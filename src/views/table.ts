@@ -18,6 +18,9 @@ import { PropertyModal } from "../ui/propertyModal";
 import { ManageTemplatesModal } from "../ui/templateModal";
 import { choose, confirm } from "../ui/confirmModal";
 import { runDetached } from "../utils/async";
+import { today } from "../utils/dates";
+import { paint, rowColors, ruleNote } from "./ruleColors";
+import { MIN_NAME_WIDTH, MIN_WIDTH, addResizeHandle, applyWidth, clampWidth } from "./columnResize";
 
 export function renderTable(
 	container: HTMLElement,
@@ -29,16 +32,42 @@ export function renderTable(
 	const scroller = container.createDiv({ cls: "nfo-table-scroll" });
 	const table = scroller.createEl("table", { cls: "nfo-table" });
 
+	if (view.wrap === true) table.addClass("nfo-wrap");
+	else if (view.wrap === false) table.addClass("nfo-clip");
+	if (view.freeze) table.addClass("nfo-freeze");
+
 	const head = table.createEl("thead").createEl("tr");
-	head.createEl("th", { cls: "nfo-th nfo-th-name", text: "Name" });
+	// Widths are applied at the end, once every cell in the column exists.
+	const sized: [HTMLElement, number | undefined][] = [];
+	const nameHead = head.createEl("th", { cls: "nfo-th nfo-th-name" });
+	nameHead.createDiv({ cls: "nfo-th-label" }).createSpan({ text: "Name" });
+	const nameWidth = clampWidth(ctx.schema.nameWidth, MIN_NAME_WIDTH);
+	sized.push([nameHead, nameWidth]);
+	addResizeHandle(nameHead, {
+		key: "name",
+		label: "Name",
+		width: nameWidth,
+		min: MIN_NAME_WIDTH,
+		save: (width) => saveWidth(ctx, null, width),
+	});
 	for (const prop of properties) {
 		const th = head.createEl("th", { cls: "nfo-th" });
-		if (prop.width) th.style.width = `${prop.width}px`;
+		const width = clampWidth(prop.width, MIN_WIDTH);
+		sized.push([th, width]);
 		const label = th.createDiv({ cls: "nfo-th-label" });
 		const glyph = label.createSpan({ cls: "nfo-th-icon" });
 		setIcon(glyph, iconForType(prop.type));
 		label.createSpan({ text: prop.name });
-		th.addEventListener("click", (evt) => propertyMenu(evt, ctx, view, prop));
+		th.addEventListener("click", (evt) => {
+			if (!th.hasClass("nfo-resizing")) propertyMenu(evt, ctx, view, prop);
+		});
+		addResizeHandle(th, {
+			key: prop.id,
+			label: prop.name,
+			width,
+			min: MIN_WIDTH,
+			save: (next) => saveWidth(ctx, prop.id, next),
+		});
 	}
 	const addColumn = head.createEl("th", { cls: "nfo-th nfo-th-actions" });
 	const addProp = addColumn.createDiv({ cls: "nfo-th-add" });
@@ -70,12 +99,12 @@ export function renderTable(
 			}
 			const folded = collapsed.has(group.key);
 			renderGroupHeader(body, ctx, view, group, properties, span, folded, groupProp);
-			if (!folded) renderRowBlock(body, ctx, group.rows, properties, focusPath);
+			if (!folded) renderRowBlock(body, ctx, view, group.rows, properties, focusPath);
 		}
 
 		if (groups.length === 0) renderEmptyRow(body, span);
 	} else {
-		const drawn = renderRowBlock(body, ctx, rows, properties, focusPath);
+		const drawn = renderRowBlock(body, ctx, view, rows, properties, focusPath);
 		if (drawn === 0) renderEmptyRow(body, span);
 	}
 
@@ -91,11 +120,28 @@ export function renderTable(
 	renderTemplatePicker(footerCell, ctx, view);
 
 	renderCalculationRow(foot, ctx, view, rows, properties);
+	for (const [th, width] of sized) if (width !== undefined) applyWidth(th, width);
 
 	renderBulkBar(container, ctx, rows);
 
 	const count = container.createDiv({ cls: "nfo-count" });
 	count.setText(`${rows.length} ${rows.length === 1 ? "row" : "rows"}`);
+}
+
+/** Keep a column's width: on the property, or on the database for the name. */
+function saveWidth(ctx: ViewContext, propertyId: string | null, width: number | undefined): void {
+	runWrite(
+		ctx,
+		"resize that column",
+		ctx.store.updateDatabase(ctx.schema.id, (schema) => {
+			if (propertyId === null) {
+				schema.nameWidth = width;
+				return;
+			}
+			const target = schema.properties.find((p) => p.id === propertyId);
+			if (target) target.width = width;
+		})
+	);
 }
 
 /**
@@ -279,6 +325,7 @@ function renderEmptyRow(body: HTMLElement, span: number): void {
 function renderRowBlock(
 	body: HTMLElement,
 	ctx: ViewContext,
+	view: ViewConfig,
 	rows: DatabaseRow[],
 	properties: PropertyDef[],
 	focusPath: string | null
@@ -289,20 +336,32 @@ function renderRowBlock(
 		const tr = body.createEl("tr", { cls: "nfo-tr" });
 		if (ctx.selected?.has(row.path)) tr.addClass("nfo-tr-selected");
 
+		const colors = rowColors(ctx.schema, view, row);
 		const nameCell = tr.createEl("td", { cls: "nfo-td nfo-td-name" });
-		renderSelectBox(nameCell, ctx, row);
+		paint(nameCell, colors.cell.get("name") ?? colors.row);
+		// A box of its own, so a sized or cut-off name column has something to bound.
+		const nameBox = nameCell.createDiv({ cls: "nfo-name-box" });
+		renderSelectBox(nameBox, ctx, row);
 		if (entry.depth > 0) {
-			nameCell.createSpan({ cls: "nfo-row-indent" }).style.width = `${entry.depth * 18}px`;
+			nameBox.createSpan({ cls: "nfo-row-indent" }).style.width = `${entry.depth * 18}px`;
 		}
-		renderDisclosure(nameCell, ctx, entry);
-		renderTitleCell(nameCell, ctx, row, focusPath === row.path);
+		renderDisclosure(nameBox, ctx, entry);
+		renderTitleCell(nameBox, ctx, row, focusPath === row.path);
+		ruleNote(
+			nameBox,
+			ctx.schema,
+			[colors.row, colors.cell.get("name"), ...properties.map((p) => colors.cell.get(p.id))],
+			new Set(properties.map((p) => p.id))
+		);
 
 		for (const prop of properties) {
 			const td = tr.createEl("td", { cls: "nfo-td" });
 			renderCell(td, ctx, row, prop);
+			paint(td, colors.cell.get(prop.id) ?? colors.row);
 		}
 
 		const actions = tr.createEl("td", { cls: "nfo-td nfo-td-actions" });
+		paint(actions, colors.row);
 		const more = actions.createSpan({ cls: "nfo-row-more" });
 		setIcon(more, "more-horizontal");
 		more.addEventListener("click", (evt) => rowContextMenu(ctx, row.path, evt));
@@ -616,7 +675,9 @@ export async function createInlineRow(
 			if (node.operator !== "is" || node.value === undefined) continue;
 			const prop = findProperty(ctx.schema, node.property);
 			if (!prop || seed[prop.id] !== undefined) continue;
-			seed[prop.id] = prop.type === "multiselect" ? [node.value] : node.value;
+			// "today" is a filter word, not a date to write into a note.
+			const value = prop.type === "date" && node.value === "today" ? today() : node.value;
+			seed[prop.id] = prop.type === "multiselect" ? [value] : value;
 		}
 	}
 	const file = await ctx.store.createRow(ctx.schema, template?.name ?? "Untitled", seed, template);

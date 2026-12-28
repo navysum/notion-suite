@@ -9,7 +9,7 @@ import {
 	isFilterGroup,
 } from "../types";
 import { filterToText, parseFilterLines, parseSortShorthand } from "../views/config";
-import { asText } from "../utils/text";
+import { asKey, asText } from "../utils/text";
 
 /**
  * Build a filter by clicking, not by typing.
@@ -81,7 +81,8 @@ export class FilterBuilder {
 		private container: HTMLElement,
 		private schema: DatabaseSchema,
 		initial: string,
-		private onChange: (text: string) => void
+		private onChange: (text: string) => void,
+		private lead = "Show rows where"
 	) {
 		const parsed = parseFilterLines(initial);
 		this.group = parsed ?? { conjunction: "and", rules: [] };
@@ -152,7 +153,7 @@ export class FilterBuilder {
 
 	private drawConjunction(): void {
 		const bar = this.container.createDiv({ cls: "nfo-filter-conj" });
-		bar.createSpan({ cls: "nfo-filter-conj-label", text: "Show rows where" });
+		bar.createSpan({ cls: "nfo-filter-conj-label", text: this.lead });
 		for (const [value, label] of [
 			["and", "all"],
 			["or", "any"],
@@ -271,10 +272,29 @@ export class FilterBuilder {
 			return;
 		}
 
+		// A date box cannot hold the word "today", so it is a choice of its own.
+		if (type === "date") {
+			const relative = asKey(rule.value) === "today";
+			const when = line.createEl("select", { cls: "nfo-filter-value nfo-filter-when" });
+			for (const [value, label] of [
+				["today", "today"],
+				["date", "a date"],
+			] as const) {
+				const option = when.createEl("option", { text: label });
+				option.value = value;
+			}
+			when.value = relative ? "today" : "date";
+			when.addEventListener("change", () => {
+				rule.value = when.value === "today" ? "today" : "";
+				this.drawRows();
+				this.emit();
+			});
+			if (relative) return;
+		}
+
 		const input = line.createEl("input", { cls: "nfo-filter-value" });
 		input.type = type === "number" ? "number" : type === "date" ? "date" : "text";
 		input.value = asText(rule.value);
-		if (type === "date") input.placeholder = "today";
 		input.addEventListener("input", () => {
 			rule.value = type === "number" ? Number(input.value) : input.value;
 			this.emit();

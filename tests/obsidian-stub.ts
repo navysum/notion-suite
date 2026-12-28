@@ -67,6 +67,15 @@ export function parseYaml(source: string): unknown {
 			continue;
 		}
 		if (value.startsWith("[") && value.endsWith("]")) {
+			// Quoted entries may hold commas, which real YAML keeps together.
+			if (value.startsWith('["')) {
+				try {
+					root[key] = JSON.parse(value) as unknown;
+					continue;
+				} catch {
+					/* not JSON: fall through to the plain split */
+				}
+			}
 			root[key] = value
 				.slice(1, -1)
 				.split(",")

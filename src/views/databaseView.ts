@@ -69,6 +69,8 @@ export class DatabaseItemView extends ItemView {
 	 */
 	private bodyEl: HTMLElement | null = null;
 	private viewId: string | undefined;
+	/** The unsaved view, kept so a setting changed on it lasts as long as the tab. */
+	private bare: ViewConfig | null = null;
 
 	constructor(leaf: WorkspaceLeaf, private plugin: NotionForObsidian) {
 		super(leaf);
@@ -138,12 +140,11 @@ export class DatabaseItemView extends ItemView {
 		// back to a bare config rather than to nothing means a saved view that
 		// has since been deleted still opens the database.
 		const saved = this.viewId ? schema.views.find((v) => v.id === this.viewId) : undefined;
-		const view: ViewConfig = saved ?? {
-			id: `page-${schema.id}`,
-			name: "",
-			type: this.viewType,
-			databaseId: schema.id,
-		};
+		if (this.bare?.databaseId !== schema.id) {
+			this.bare = { id: `page-${schema.id}`, name: "", type: this.viewType, databaseId: schema.id };
+		}
+		this.bare.type = this.viewType;
+		const view: ViewConfig = saved ?? this.bare;
 
 		const ctx: ViewContext = {
 			app: this.app,

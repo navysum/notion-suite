@@ -6,6 +6,7 @@ import { autoColor, pill, rowIcon } from "../utils/dom";
 import { coverUrl } from "./board";
 import { createInlineRow } from "./table";
 import { asList } from "../utils/text";
+import { colorItem, markProp } from "./ruleColors";
 
 export function renderGallery(
 	container: HTMLElement,
@@ -57,7 +58,9 @@ export function renderGallery(
 				chip.createSpan({ cls: "nfo-card-field-name", text: `${prop.name}:` });
 				chip.createSpan({ text: formatValue(prop, value) });
 			}
+			markProp(meta, prop.id);
 		}
+		colorItem(ctx.schema, view, row, { item: card, title, meta });
 
 		card.addEventListener("contextmenu", (evt) => rowContextMenu(ctx, row.path, evt));
 	}
