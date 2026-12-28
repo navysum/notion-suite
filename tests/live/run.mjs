@@ -121,7 +121,14 @@ async function finish(code) {
 	fs.rmSync(tmp, { recursive: true, force: true });
 	process.exit(code);
 }
-process.on("SIGINT", () => void finish(1));
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => void finish(1));
+// Output piped into something that closed early ends the run, cleanly.
+process.stdout.on("error", () => process.exit(1));
+// Whatever ended the run, never leave the app or the folder behind.
+process.on("exit", () => {
+	app.kill();
+	fs.rmSync(tmp, { recursive: true, force: true });
+});
 // A check that cannot even run is a failure, and the app must still be closed.
 process.on("uncaughtException", (error) => {
 	console.error(error);
