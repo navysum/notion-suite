@@ -94,7 +94,8 @@ test("formatValue renders number formats and dates", () => {
 		numberFormat: "currency",
 		currency: "USD",
 	};
-	assert.equal(formatValue(currency, 1234.5), "$1,234.50");
+	// Outside the US the same amount reads "US$1,234.50".
+	assert.match(formatValue(currency, 1234.5), /^(US)?\$1,234\.50$/);
 	assert.equal(formatValue(schema.properties[2], "2026-01-10"), "Jan 10, 2026");
 	assert.equal(formatValue(schema.properties[3], false), "No");
 });

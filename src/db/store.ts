@@ -163,10 +163,13 @@ export class DatabaseStore extends Events {
 	private notifyTimer: number | null = null;
 	/** Notes renamed or moved since links were last repointed: old name to new path. */
 	private moved = new Map<string, string>();
-	/** The last repointing; the next one waits for it, so an undo cannot overtake. */
-	private relinking: Promise<void> = Promise.resolve();
-	/** What repointing wrote, by the cached frontmatter it replaced, until the cache is reread. */
-	private relinked = new WeakMap<object, Record<string, unknown>>();
+	/** The last edit or repointing; the next one waits for it, so an undo cannot overtake. */
+	private turn: Promise<void> = Promise.resolve();
+	/**
+	 * What was written to a note since its cache was read. Kept by note and not by
+	 * cache object: Obsidian gives notes with the same text one and the same object.
+	 */
+	private written = new WeakMap<TFile, Record<string, unknown>>();
 	/** Fills in rollups and formulas, and keeps cross-database cycles finite. */
 	private resolver = new RowResolver({
 		schema: (id) => this.get(id),
@@ -369,8 +372,23 @@ export class DatabaseStore extends Events {
 
 	// --- row writing ------------------------------------------------------
 
+	private inTurn(job: () => Promise<void>): Promise<void> {
+		const run = this.turn.then(job);
+		this.turn = run.catch(() => undefined);
+		return run;
+	}
+
 	/** Write one property back to a note's frontmatter. */
-	async setValue(
+	setValue(
+		schema: DatabaseSchema,
+		rowPath: string,
+		propertyId: string,
+		value: unknown
+	): Promise<void> {
+		return this.inTurn(() => this.write(schema, rowPath, propertyId, value));
+	}
+
+	private async write(
 		schema: DatabaseSchema,
 		rowPath: string,
 		propertyId: string,
@@ -382,22 +400,21 @@ export class DatabaseStore extends Events {
 		// Computed properties are derived on read; there is nothing to persist.
 		if (prop && DERIVED_TYPES.includes(prop.type)) return;
 
-		// Read the old value before overwriting it: mirroring a two-way
-		// relation needs to know what was unlinked, not only what is linked now.
 		// Read the old value before overwriting it: mirroring needs to know what
 		// was unlinked, and a rule fires on the change rather than on the state.
-		const previousAny = this.readRaw(file, propertyId);
-		const previous = prop?.type === "relation" ? previousAny : undefined;
-
+		// From the note and not the cache, which lags behind an edit just made.
+		let previous: unknown;
 		await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
+			previous = frontmatter[propertyId];
 			if (value === null || value === undefined || value === "") delete frontmatter[propertyId];
 			else frontmatter[propertyId] = value;
 		});
+		this.remember(file, propertyId, value);
 
 		if (prop?.type === "relation" && prop.reverseProperty) {
 			await this.mirrorRelation(schema, prop, file, previous, value);
 		}
-		await this.runAutomations(schema, file, propertyId, previousAny, value);
+		await this.runAutomations(schema, file, propertyId, previous, value);
 		this.invalidate();
 	}
 
@@ -438,10 +455,25 @@ export class DatabaseStore extends Events {
 		);
 	}
 
-	/** One frontmatter value, straight from the metadata cache. */
+	/** One frontmatter value from the metadata cache, or what was written since it was read. */
 	private readRaw(file: TFile, key: string): unknown {
-		const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
-		return frontmatter ? (frontmatter as Record<string, unknown>)[key] : undefined;
+		return this.latest(file)?.[key];
+	}
+
+	/** A note's cached frontmatter with what was written since on top, if it has any. */
+	private latest(file: TFile): Record<string, unknown> | undefined {
+		const cached = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		return cached && { ...cached, ...this.written.get(file) };
+	}
+
+	private remember(file: TFile, key: string, value: unknown): void {
+		this.written.set(file, { ...this.written.get(file), [key]: value });
+	}
+
+	/** Obsidian has read a note again, so the cache can be believed. */
+	reread(file: TFile): void {
+		this.written.delete(file);
+		this.invalidate();
 	}
 
 	/**
@@ -496,6 +528,8 @@ export class DatabaseStore extends Events {
 				const current = linkEntries(this.readRaw(target, reverse));
 				const wanted = next(current);
 				if (
+					// Without cached frontmatter there is no telling what a note holds by now.
+					this.app.metadataCache.getFileCache(target)?.frontmatter &&
 					wanted.length === current.length &&
 					wanted.every((entry, i) => entry === current[i])
 				) {
@@ -507,6 +541,7 @@ export class DatabaseStore extends Events {
 						const links = next(frontmatter[reverse]);
 						if (links.length === 0) delete frontmatter[reverse];
 						else frontmatter[reverse] = links;
+						this.remember(target, reverse, links);
 					}
 				);
 			}
@@ -635,9 +670,7 @@ export class DatabaseStore extends Events {
 		for (const [name, path] of this.moved) if (path === oldPath) this.moved.set(name, newPath);
 		this.moved.set(oldPath.replace(/\.md$/, "").toLowerCase(), newPath);
 		await new Promise((resolve) => window.setTimeout(resolve, 0));
-		const run = this.relinking.then(() => this.relink(oldPath, newPath));
-		this.relinking = run.catch(() => undefined);
-		return run;
+		return this.inTurn(() => this.relink(oldPath, newPath));
 	}
 
 	private async relink(oldPath: string, newPath: string): Promise<void> {
@@ -690,10 +723,8 @@ export class DatabaseStore extends Events {
 			};
 
 			for (const file of this.folderFiles(schema.folder)) {
-				const cached = this.app.metadataCache.getFileCache(file)?.frontmatter;
-				if (!cached) continue;
-				const written = this.relinked.get(cached);
-				const frontmatter: Record<string, unknown> = written ? { ...cached, ...written } : cached;
+				const frontmatter = this.latest(file);
+				if (!frontmatter) continue;
 				// Check the in-memory cache before touching the disk: on a large
 				// vault most notes reference nothing that was renamed.
 				const keys = all.filter((key) =>
@@ -705,14 +736,13 @@ export class DatabaseStore extends Events {
 					await this.app.fileManager.processFrontMatter(
 						file,
 						(target: Record<string, unknown>) => {
-							const now = { ...written };
 							for (const key of keys) {
 								const value = target[key];
-								now[key] = target[key] = Array.isArray(value)
+								target[key] = Array.isArray(value)
 									? (value as unknown[]).map((link) => relink(key, link))
 									: relink(key, value);
+								this.remember(file, key, target[key]);
 							}
-							this.relinked.set(cached, now);
 						}
 					);
 				} catch (error) {

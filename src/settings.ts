@@ -28,6 +28,8 @@ export interface NotionSettings {
 	bannerHeight: number;
 	compactRows: boolean;
 	showRowNumbers: boolean;
+	showDatabaseIcons: boolean;
+	showViewNames: boolean;
 	databases: DatabaseSchema[];
 }
 
@@ -45,6 +47,8 @@ export const DEFAULT_SETTINGS: NotionSettings = {
 	bannerHeight: 180,
 	compactRows: false,
 	showRowNumbers: false,
+	showDatabaseIcons: true,
+	showViewNames: true,
 	databases: [],
 };
 
@@ -74,7 +78,7 @@ export class NotionSettingTab extends PluginSettingTab {
 		const settings = this.plugin.settings as unknown as Record<string, unknown>;
 		settings[key] = value;
 		await this.plugin.saveSettings();
-		// Two of these settings are expressed as body classes, not behaviour.
+		// Some of these settings are expressed as body classes, not behaviour.
 		this.plugin.applyBodyClasses();
 	}
 
@@ -184,6 +188,18 @@ export class NotionSettingTab extends PluginSettingTab {
 						desc: "Tighter row height in table and list views.",
 						aliases: ["density", "spacing"],
 						control: { type: "toggle", key: "compactRows", defaultValue: false },
+					},
+					{
+						name: "Database emoji",
+						desc: "Show a database's emoji next to its name. Icons on your own notes are not affected.",
+						aliases: ["icon", "emoji", "hide", "appearance"],
+						control: { type: "toggle", key: "showDatabaseIcons", defaultValue: true },
+					},
+					{
+						name: "Name above a view",
+						desc: "Show the database's name and row count above a view placed in a note.",
+						aliases: ["header", "title", "hide", "appearance", "count"],
+						control: { type: "toggle", key: "showViewNames", defaultValue: true },
 					},
 					{
 						name: "Report a problem",

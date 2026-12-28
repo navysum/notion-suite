@@ -1,6 +1,37 @@
 # Contributing
 
-Nothing here is style advice. Every rule below exists because the same bug
+Thank you for helping. You do not need to know the whole plugin: fixing one
+sentence in the README, or adding a failing test for a bug you found, is a real
+contribution.
+
+## Getting it running
+
+You need Node 20 or later and a vault you do not mind breaking. Never use your
+real one.
+
+```bash
+git clone https://github.com/navysum/notion-suite
+cd notion-suite
+npm install
+npm run build
+```
+
+Copy `main.js`, `manifest.json` and `styles.css` into
+`<vault>/.obsidian/plugins/notion-suite/`, then turn the plugin on under
+Settings → Community plugins. After a change, build, copy again and reload
+Obsidian. The map of the source is in section 18 of the README.
+
+## Sending a change
+
+1. For anything bigger than a small fix, open an issue first, so nobody builds
+   something that cannot be merged.
+2. Make a branch, and add a test that fails without your change.
+3. Run the four checks below.
+4. Open a pull request that says what a user will notice.
+
+## Why the rules
+
+Nothing below is style advice. Every rule below exists because the same bug
 shipped, or nearly shipped, more than once — and each one is backed by a check
 that fails the build, so it cannot quietly come back.
 

@@ -440,7 +440,8 @@ may mean either note. Rename the folder or the note to tell them apart.
 also links back from the other side; unlinking removes it again. This happens
 when you make the change through Notion Suite. If you edit the frontmatter by
 hand, or another plugin or script does, the other side is not updated: change it
-there too, or make the link in the relation picker instead.
+there too, or make the link in the relation picker instead. Scripts can use
+[the plugin's own interface](#for-other-plugins-and-scripts).
 
 **Step 2 — add the rollup.** **Properties → New property…** again. Name it
 `Total hours`, type **Rollup**. Now three dropdowns appear, and they read as a
@@ -886,6 +887,10 @@ provably the code you are running.
 - **Show the databases sidebar on startup**.
 - **Open rows beside the view** — the side peek. Turn it off to open rows in place.
 - **Compact rows** — tighter rows in table and list views.
+- **Database emoji** — turn off to hide the emoji next to database names. Icons on
+  your own notes stay.
+- **Name above a view** — turn off to hide the name and row count above a view
+  placed in a note.
 - **Import an existing folder** — turn any folder of notes into a database.
 - **Your databases** — copy a view block for any database, or remove a database
   definition. Removing only forgets the schema; **your notes are never deleted**.
@@ -909,6 +914,35 @@ Bind any of these to a key in Settings → Hotkeys.
 | Assign unique IDs to existing rows | Backfills a Unique ID property |
 | Toggle the slash menu | On/off without opening settings |
 | Refresh all database views | When something looks stale |
+
+### For other plugins and scripts
+
+Notes are ordinary Markdown, so anything may read them. To *change* a property,
+go through the plugin, and two-way relations stay in step and automations run:
+
+```js
+const suite = app.plugins.plugins["notion-suite"]?.api;
+
+suite.databases();
+// [{ id, name, folder, properties: [{ id, name, type }] }]
+
+await suite.set("Tasks/Write the spec.md", "Project", ["[[Projects/B/Launch]]"]);
+await suite.set("Tasks/Write the spec.md", "Status", "Done");
+await suite.set("Tasks/Write the spec.md", "Status", null); // clears it
+```
+
+- The property can be given by name or by id. A relation takes a list of links or
+  titles and replaces what was there. Use a link with its folder when two notes
+  share a title.
+- `set` takes what the property holds: a number, `true` or `false`, a date such as
+  `"2026-03-14"`, text, or a list of texts for multi-select, person, files and
+  relation. A select option that is new is added, and ticking off a repeating row
+  creates the next one, as in the table.
+- It throws an error, and changes nothing, if the value is of another kind, the note
+  is not in a database, the property does not exist, or it is one you cannot edit in
+  the table either (a formula, a rollup, created, updated or a unique ID).
+- `version` is `1`, and goes up only if something here changes in a way that would
+  break a script.
 
 ---
 
@@ -1074,6 +1108,18 @@ GitHub release whose tag matches the manifest version — which is what Obsidian
 updater reads. A push that does not change the version releases nothing.
 
 ---
+
+## Taking part
+
+Notion Suite is built in the open, and most fixes in it began with somebody
+saying "this feels off".
+
+- **Something broken or awkward?** [Open an issue](https://github.com/navysum/notion-suite/issues/new/choose).
+  A screenshot and one sentence is enough.
+- **An idea?** Same place. Say what you are trying to get done, not only what to add.
+- **Want to change the code?** [CONTRIBUTING.md](CONTRIBUTING.md) gets you from a
+  clone to a running plugin in a few minutes.
+- **Made a template or a CSS snippet?** Share it in an issue so others can use it.
 
 ## License
 

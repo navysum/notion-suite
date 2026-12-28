@@ -39,10 +39,13 @@ import { PageStyleModal } from "./ui/pageStyleModal";
 import { createStarterWorkspace } from "./ui/starter";
 import { confirm } from "./ui/confirmModal";
 import { runDetached } from "./utils/async";
+import { createApi, NotionSuiteApi } from "./api";
 
 export default class NotionForObsidian extends Plugin {
 	settings: NotionSettings = { ...DEFAULT_SETTINGS };
 	store!: DatabaseStore;
+	/** For other plugins and scripts. Documented in the README, so its shape is a promise. */
+	api!: NotionSuiteApi;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -52,6 +55,7 @@ export default class NotionForObsidian extends Plugin {
 			await this.saveData(this.settings);
 		});
 		this.store.load(this.settings.databases);
+		this.api = createApi(this.store);
 
 		this.registerMarkdownCodeBlockProcessor("notion-db", (source, el, ctx) =>
 			this.renderViewBlock(source, el, ctx)
@@ -155,7 +159,7 @@ export default class NotionForObsidian extends Plugin {
 	}
 
 	onunload(): void {
-		document.body.removeClass("nfo-typography", "nfo-compact");
+		document.body.removeClass("nfo-typography", "nfo-compact", "nfo-no-db-icons", "nfo-no-view-names");
 	}
 
 	// --- rendering ---------------------------------------------------------
@@ -509,7 +513,7 @@ export default class NotionForObsidian extends Plugin {
 	private registerVaultListeners(): void {
 		// Any of these can change what a view should display, so the row cache
 		// is dropped and open blocks re-render (debounced inside the store).
-		this.registerEvent(this.app.metadataCache.on("changed", () => this.store.invalidate()));
+		this.registerEvent(this.app.metadataCache.on("changed", (file) => this.store.reread(file)));
 		this.registerEvent(this.app.vault.on("create", () => this.store.invalidate()));
 		this.registerEvent(this.app.vault.on("delete", () => this.store.invalidate()));
 		// A rename is not just a cache change: relations and sub-item links hold
@@ -532,6 +536,8 @@ export default class NotionForObsidian extends Plugin {
 	applyBodyClasses(): void {
 		document.body.toggleClass("nfo-typography", this.settings.notionTypography);
 		document.body.toggleClass("nfo-compact", this.settings.compactRows);
+		document.body.toggleClass("nfo-no-db-icons", !this.settings.showDatabaseIcons);
+		document.body.toggleClass("nfo-no-view-names", !this.settings.showViewNames);
 	}
 
 	async loadSettings(): Promise<void> {

@@ -14,6 +14,7 @@ import { installDom } from "./dom";
 
 installDom();
 
+import { createApi } from "../src/api";
 import { DatabaseStore } from "../src/db/store";
 import { DatabaseSchema, PropertyDef } from "../src/types";
 
@@ -201,15 +202,16 @@ function twoDatabases(files: Record<string, Record<string, unknown>>) {
 	const { app, written } = vault(files);
 	const store = storeFor(app, files);
 	store.load([linked, projects]);
+	// One object per note for as long as it exists, as in Obsidian.
+	const notes = new Map<string, object>();
 	(store as unknown as { folderFiles: (folder: string) => unknown[] }).folderFiles = (folder) =>
 		Object.keys(files)
 			.filter((path) => path.startsWith(`${folder}/`))
-			.map((path) => ({
-				path,
-				basename: path.split("/").pop()!.replace(/\.md$/, ""),
-				extension: "md",
-				stat: { ctime: 0, mtime: 0 },
-			}));
+			.map((path) => {
+				const basename = path.split("/").pop()!.replace(/\.md$/, "");
+				if (!notes.has(path)) notes.set(path, { path, basename, extension: "md", stat: { ctime: 0, mtime: 0 } });
+				return notes.get(path);
+			});
 	return { store, files, written };
 }
 
@@ -397,4 +399,166 @@ test("one note that cannot be written does not leave the others behind", async (
 	const store = laggingVault(files, "Tasks/2.md");
 	await assert.rejects(store.relinkRenamed("Projects/A/Launch.md", "Projects/C/Launch.md"), /locked/);
 	assert.deepEqual([files["Tasks/1.md"].project, files["Tasks/3.md"].project], [["[[Projects/C/Launch]]"], ["[[Projects/C/Launch]]"]]);
+});
+
+/* ------------------------------------------------------- edits from outside */
+
+const twoWay: DatabaseSchema[] = [
+	{
+		...schema,
+		properties: [
+			{ id: "project", name: "Project", type: "relation", relationDatabaseId: "projects", reverseProperty: "tasks" },
+			{ id: "total", name: "Total", type: "formula" },
+			{ id: "no", name: "No", type: "uniqueid" },
+			{ id: "hours", name: "Hours", type: "number" },
+			{ id: "due", name: "Due", type: "date" },
+			{ id: "done", name: "Done", type: "checkbox" },
+			{ id: "tag", name: "Tag", type: "select" },
+			{ id: "every", name: "Every", type: "text" },
+		],
+		recurrence: { trigger: "done", rule: "every", date: "due" },
+	},
+	{ ...projects, properties: [{ id: "tasks", name: "Tasks", type: "relation", relationDatabaseId: "db" }] },
+];
+
+/**
+ * A vault that caches as Obsidian does: by content. Notes with the same text share
+ * one object, and a note that returns to old text gets the old object back. The
+ * cache catches up only when `settle` is called.
+ */
+function sharedCacheVault(files: Record<string, Record<string, unknown>>) {
+	const byContent = new Map<string, object>();
+	const current = new Map<string, object>();
+	const notes = new Map<string, { path: string; basename: string; extension: string; stat: object }>();
+	const note = (path: string) => {
+		if (!notes.has(path)) {
+			const [, basename, extension] = path.split("/").pop()!.match(/^(.*)\.(\w+)$/)!;
+			notes.set(path, { path, basename, extension, stat: { ctime: 0, mtime: 0 } });
+		}
+		return notes.get(path)!;
+	};
+	const store = new DatabaseStore(
+		{
+			vault: {},
+			metadataCache: { getFileCache: (f: { path: string }) => ({ frontmatter: current.get(f.path) }) },
+			fileManager: {
+				processFrontMatter: async (f: { path: string }, mutate: (fm: Record<string, unknown>) => void) => {
+					await new Promise((resolve) => setTimeout(resolve, 1));
+					if (f.path.endsWith(".md")) mutate(files[f.path]);
+				},
+			},
+		} as never,
+		async () => undefined
+	);
+	store.load(structuredClone(twoWay));
+	(store as unknown as { folderFiles: (folder: string) => unknown[] }).folderFiles = (folder) =>
+		Object.keys(files).filter((path) => path.startsWith(`${folder}/`) && path.endsWith(".md")).map(note);
+	store.getFile = (path) => (files[path] ? (note(path) as never) : null);
+	const settle = () => {
+		for (const [path, fm] of Object.entries(files)) {
+			const text = JSON.stringify(fm);
+			if (!byContent.has(text)) byContent.set(text, structuredClone(fm));
+			current.set(path, byContent.get(text)!);
+		}
+	};
+	settle();
+	return { store, settle, api: createApi(store) };
+}
+
+test("the api links both sides, and unlinks them before the cache catches up", async () => {
+	const files: Record<string, Record<string, unknown>> = { "Tasks/T.md": { other: 1 }, "Projects/P.md": { other: 1 } };
+	const { api } = sharedCacheVault(files);
+	await api.set("Tasks/T.md", "Project", ["P"]);
+	assert.deepEqual(files["Projects/P.md"].tasks, ["T"]);
+	await api.set("Tasks/T.md", "project", []);
+	assert.equal(files["Projects/P.md"].tasks, undefined, "the stale cache was believed");
+
+	await Promise.all([api.set("Tasks/T.md", "Project", ["P"]), api.set("Tasks/T.md", "Project", [])]);
+	assert.equal(files["Projects/P.md"].tasks, undefined, "the second edit overtook the first");
+});
+
+test("a note that returns to old text is linked again", async () => {
+	const files: Record<string, Record<string, unknown>> = { "Tasks/T.md": { a: 1 }, "Projects/P.md": { b: 1 } };
+	const { api, settle } = sharedCacheVault(files);
+	for (const links of [["P"], [], ["P"]]) {
+		await api.set("Tasks/T.md", "Project", links);
+		settle();
+	}
+	assert.deepEqual(files["Projects/P.md"].tasks, ["T"]);
+});
+
+test("an edit undone outside the plugin is not remembered", async () => {
+	const files: Record<string, Record<string, unknown>> = { "Tasks/T.md": { a: 1 }, "Projects/P.md": { b: 1 } };
+	const { api, store, settle } = sharedCacheVault(files);
+	await api.set("Tasks/T.md", "Project", ["P"]);
+	files["Tasks/T.md"] = { a: 1 };
+	files["Projects/P.md"] = { b: 1 };
+	settle();
+	for (const path of Object.keys(files)) store.reread(store.getFile(path)!);
+	await api.set("Tasks/T.md", "Project", ["P"]);
+	assert.deepEqual(files["Projects/P.md"].tasks, ["T"]);
+});
+
+test("notes with identical text are each linked, and each follow a rename", async () => {
+	const files: Record<string, Record<string, unknown>> = {
+		"Tasks/T.md": { a: 1 },
+		"Tasks/1.md": { project: ["Old"] },
+		"Tasks/2.md": { project: ["Old"] },
+		"Projects/P1.md": { b: 1 },
+		"Projects/P2.md": { b: 1 },
+		"Projects/New.md": { c: 1 },
+	};
+	const { api, store } = sharedCacheVault(files);
+	await api.set("Tasks/T.md", "Project", ["P1", "P2"]);
+	assert.deepEqual([files["Projects/P1.md"].tasks, files["Projects/P2.md"].tasks], [["T"], ["T"]]);
+
+	await store.relinkRenamed("Projects/Old.md", "Projects/New.md");
+	assert.deepEqual([files["Tasks/1.md"].project, files["Tasks/2.md"].project], [["New"], ["New"]]);
+});
+
+test("the api says why it cannot write instead of doing nothing", async () => {
+	const files = { "Tasks/T.md": { no: 7, hours: 2 }, "Tasks/pic.png": {}, "Projects/P.md": {} };
+	const { api } = sharedCacheVault(files);
+	const refused: [string, string, unknown, RegExp][] = [
+		["Elsewhere/T.md", "Project", [], /not a note in a database/],
+		["Tasks/Gone.md", "Project", [], /not a note in a database/],
+		["Tasks/pic.png", "Project", ["P"], /not a note in a database/],
+		["Tasks/T.md", "Nope", 1, /no property "Nope"/],
+		["Tasks/T.md", "Total", 1, /computed/],
+		["Tasks/T.md", "No", null, /unique id/],
+		["Tasks/T.md", "Hours", "high", /takes a number/],
+		["Tasks/T.md", "Hours", undefined, /takes a number/],
+		["Tasks/T.md", "Hours", NaN, /takes a number/],
+		["Tasks/T.md", "Due", "soon", /takes a date/],
+		["Tasks/T.md", "Done", "yes", /takes true or false/],
+		["Tasks/T.md", "Project", "Launch, phase 2", /takes a list of texts/],
+		["Tasks/T.md", "Tag", { a: 1 }, /takes text/],
+	];
+	for (const [path, property, value, reason] of refused) {
+		await assert.rejects(api.set(path, property, value), reason);
+	}
+	assert.deepEqual(files, { "Tasks/T.md": { no: 7, hours: 2 }, "Tasks/pic.png": {}, "Projects/P.md": {} });
+	assert.deepEqual(api.databases()[0], {
+		id: "projects",
+		name: "Projects",
+		folder: "Projects",
+		properties: [{ id: "tasks", name: "Tasks", type: "relation" }],
+	});
+});
+
+test("the api does the rest of what a cell does", async () => {
+	const files: Record<string, Record<string, unknown>> = {
+		"Tasks/T.md": { hours: 2, due: "2099-03-14", every: "weekly" },
+	};
+	const { api, store } = sharedCacheVault(files);
+	const created: unknown[] = [];
+	store.createRow = (async (_: unknown, name: string, seed: Record<string, unknown>) => created.push([name, seed.due])) as never;
+
+	await api.set("Tasks/T.md", "Hours", null);
+	await api.set("Tasks/T.md", "Tag", "Urgent");
+	assert.deepEqual(files["Tasks/T.md"], { due: "2099-03-14", every: "weekly", tag: "Urgent" });
+	assert.equal(store.get("db")?.properties.find((p) => p.id === "tag")?.options?.[0].name, "Urgent");
+
+	await api.set("Tasks/T.md", "Done", true);
+	assert.deepEqual(created, [["T", "2099-03-21"]], "a repeating row did not repeat");
 });

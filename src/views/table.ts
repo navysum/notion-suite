@@ -548,6 +548,8 @@ function renderTitleCell(
 	const beginEdit = () => {
 		title.hide();
 		const input = cell.createEl("input", { cls: "nfo-cell-input nfo-title-input", type: "text" });
+		// In the title's own place, not after the buttons, where it wrapped onto a second line.
+		title.after(input);
 		input.value = row.name;
 		input.focus();
 		input.select();
