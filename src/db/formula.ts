@@ -929,7 +929,10 @@ interface Context {
 
 /** How much a value weighs for the work budget. */
 function weight(value: Value): number {
-	return typeof value === "string" || isList(value) ? value.length + 1 : 1;
+	if (typeof value === "string") return value.length + 1;
+	// A list weighs its text as well as its items, or long items would cost nothing.
+	if (isList(value)) return Math.max(value.length, value.reduce((total, item) => total + item.length, 0)) + 1;
+	return 1;
 }
 
 function spend(context: Context, amount: number): void {
@@ -1072,7 +1075,11 @@ export function runFormula(
 		const context: Context = { row, properties, scope: new Map(), work: 0, places: DEFAULT_PLACES };
 		const result = evaluate(parse(tokenize(source)), context);
 		if (result === null) return null;
-		if (isList(result)) return result.join(", ");
+		if (isList(result)) {
+			const text = result.join(", ");
+			return text.length > MAX_FORMULA_TEXT ? null : text;
+		}
+		if (typeof result === "string" && result.length > MAX_FORMULA_TEXT) return null;
 		if (typeof result === "number") {
 			if (!isFinite(result)) return null;
 			// Keep the old engine's 4-decimal tidy-up so 1/3 stays readable,

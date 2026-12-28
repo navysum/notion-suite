@@ -511,3 +511,23 @@ test("saving from the keyboard still stops when the original changed meanwhile",
 	assert.ok(area.isConnected);
 	assert.equal(area.value, "mine");
 });
+
+test("text typed while a save is under way is kept, not closed over", async () => {
+	const v = vault({ [ORIGINAL]: `${HEAD}9 to 5\n`, "A.md": "" });
+	const embed = v.copy("A.md");
+	v.synced.decorate(embed);
+	dblclick(embed.querySelector(".markdown-embed-content")!);
+	await settle(5);
+	const area = embed.querySelector("textarea")!;
+	type(area, "10 to 6");
+	press(area, "Enter", { ctrlKey: true });
+	type(area, "10 to 6, and then more");
+	await settle(5);
+	assert.equal(v.contents.get(ORIGINAL), `${HEAD}10 to 6\n`, "what was sent is saved");
+	assert.ok(area.isConnected, "the box stays for what came after");
+	assert.equal(area.value, "10 to 6, and then more");
+	press(area, "Enter", { ctrlKey: true });
+	await settle(5);
+	assert.equal(v.contents.get(ORIGINAL), `${HEAD}10 to 6, and then more\n`);
+	assert.ok(!area.isConnected);
+});

@@ -291,3 +291,32 @@ test("ticking off a repeating row is not offered for undo, since its next row wo
 	assert.equal(vault.frontmatter("Tasks/a.md")?.done, true);
 	assert.equal(canUndo(), false);
 });
+
+test("undoing an edit sets off no rule, so a rule cannot wipe what undo does not know of", async () => {
+	clearUndo();
+	const s = schema();
+	s.automations = [{ id: "r", when: "status", becomes: "Todo", set: "notes", to: "" }];
+	const vault = fakeVault([s], { "Tasks/a.md": { status: "Todo", notes: "keep me" } });
+	await vault.store.setValue(s, "Tasks/a.md", "status", "Done");
+	recordEdit({
+		schema: "tasks",
+		label: "Status",
+		edits: [{ kind: "value", path: "Tasks/a.md", property: "status", before: "Todo", after: "Done" }],
+	});
+	const result = await undoLast(vault.store, "tasks");
+	assert.equal(result?.undone, 1);
+	assert.equal(vault.frontmatter("Tasks/a.md")!.status, "Todo");
+	assert.equal(vault.frontmatter("Tasks/a.md")!.notes, "keep me");
+});
+
+test("the first edit to a note with no properties at all can be undone", async () => {
+	const { edit, undoButton, store, app } = mount({ "Tasks/d.md": {} });
+	// Obsidian caches no properties at all for a note that has none, and is slow to notice one.
+	(app as unknown as { metadataCache: { getFileCache: () => object } }).metadataCache.getFileCache = () => ({});
+	await edit("d", "Count", "5");
+	assert.equal(store.rawValue("Tasks/d.md", "count"), 5);
+	assert.ok(undoButton(), "an undo is offered");
+	click(undoButton());
+	await flush();
+	assert.equal(store.rawValue("Tasks/d.md", "count"), undefined);
+});

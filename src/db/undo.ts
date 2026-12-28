@@ -94,7 +94,7 @@ async function apply(store: DatabaseStore, entry: UndoEntry): Promise<UndoResult
 					if (!sameValue(held, edit.after)) return held;
 					applied = true;
 					return edit.before;
-				});
+				}, false);
 				result[applied ? "undone" : "skipped"]++;
 			}
 		} catch (error) {

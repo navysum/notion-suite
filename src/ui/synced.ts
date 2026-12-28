@@ -272,9 +272,12 @@ export class SyncedBlocks {
 			embed?.removeClass("nfo-synced-editing");
 		};
 		const submit = () => {
+			const sent = draft.text;
 			runDetached("save that synced block", async () => {
-				if (await this.save(path, draft)) close();
-				else showTheirs();
+				if (!(await this.save(path, draft))) return showTheirs();
+				// What was typed while it saved is not saved yet: keep the box for it.
+				if (draft.text !== sent) draft.base = sent;
+				else close();
 			});
 		};
 		const save = this.button(box, "Save", submit);

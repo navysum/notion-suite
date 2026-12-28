@@ -74,6 +74,7 @@ export function renderMap(
 	}
 
 	const scope = renderScope(ctx, state);
+	const drawn = (state.mapDrawn = {});
 	const bar = container.createDiv({ cls: "nfo-map-bar" });
 	choiceButton(
 		bar,
@@ -283,21 +284,27 @@ export function renderMap(
 			note.empty();
 			note.createDiv({ cls: "nfo-map-note nfo-map-search-note", text });
 		};
-		// Answers can arrive out of order; only the newest search may move the map.
-		let latest = 0;
 		const lookUp = async (query: string) => {
-			const turn = ++latest;
 			const access = ctx.map;
+			if (!access?.find) return;
+			// Whatever the question on screen said, only the server agreed to is asked.
+			if (!access.prefs.mapSearchConsent || searchHost(access.prefs.mapSearchUrl) !== access.prefs.mapSearchConsent) {
+				return say("The search address changed, so press Find again.");
+			}
+			// Answers can arrive out of order, or after a redraw; only the newest counts.
+			const turn = (state.searchTurn = (state.searchTurn ?? 0) + 1);
 			try {
-				const answer = await access!.find!(searchUrl(access!.prefs.mapSearchUrl, query));
-				if (turn !== latest) return;
+				const answer = await access.find(searchUrl(access.prefs.mapSearchUrl, query));
+				if (turn !== state.searchTurn) return;
 				const place = firstPlace(answer);
 				if (!place) return say(`No place found for “${query}”.`);
 				note.empty();
 				state.camera = { ...place, zoom: Math.min(14, MAX_ZOOM) };
-				draw();
+				// A map drawn again since is the one on screen, and has to be drawn again.
+				if (state.mapDrawn === drawn) draw();
+				else ctx.refresh();
 			} catch {
-				if (turn === latest) say("The search could not be reached.");
+				if (turn === state.searchTurn) say("The search could not be reached.");
 			}
 		};
 		const submit = () => {
@@ -318,8 +325,8 @@ export function renderMap(
 			box.createEl("button", { cls: "mod-cta", text: "Search" }).addEventListener("click", () => {
 				access.prefs.mapSearchConsent = host;
 				access.save();
-				note.empty();
-				void lookUp(query);
+				// The address may have changed while the question was open: ask again if so.
+				submit();
 			});
 			box.createEl("button", { text: "Not now" }).addEventListener("click", () => note.empty());
 		};

@@ -101,7 +101,8 @@ export function parseCoordinates(value: unknown): Point | null {
 
 /** Fill a search address with what was typed. */
 export function searchUrl(template: string, query: string): string {
-	return template.replace(/\{q\}/g, encodeURIComponent(query));
+	// The address as it was read, so the host that was checked is the host asked.
+	return new URL(template.replace(/\{q\}/g, encodeURIComponent(query))).href;
 }
 
 /** The server a search address contacts, or null when it may not be used. */
@@ -125,7 +126,7 @@ export function firstPlace(answer: unknown): Point | null {
 	const first = object(Array.isArray(answer) ? answer[0] : Array.isArray(features) ? features[0] : null);
 	const coordinates = object(first?.geometry)?.coordinates;
 	// GeoJSON writes longitude first.
-	if (Array.isArray(coordinates)) return coordinates.length === 2 ? parseCoordinates([coordinates[1], coordinates[0]]) : null;
+	if (Array.isArray(coordinates)) return coordinates.length >= 2 ? parseCoordinates([coordinates[1], coordinates[0]]) : null;
 	return first ? parseCoordinates([first.lat, first.lon]) : null;
 }
 

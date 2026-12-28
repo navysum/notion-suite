@@ -323,3 +323,66 @@ test("opening and saving a rule that was written before conditions existed chang
 	await flush();
 	assert.deepEqual(vault.store.get("tasks")!.automations![0], before);
 });
+
+/* ------------------------------------------------- found by an independent review */
+
+test("cancelling the editor changes no rule, not even its conditions and actions", async () => {
+	const schema = tasks([
+		rule({ id: "r1", only: [{ property: "priority", is: "High" }], also: [{ set: "owner", to: "Pat" }] }),
+	]);
+	const vault = fakeVault([schema]);
+	const before = JSON.stringify(vault.store.get("tasks")!.automations);
+	openModals.length = 0;
+	new AutomationModal(vault.app as never, vault.store, vault.store.get("tasks")!, () => undefined).open();
+	const body = (currentModal() as unknown as { contentEl: HTMLElement }).contentEl;
+	choose(all(body, ".nfo-automation-sub")[0].querySelectorAll("select")[2] as HTMLElement, "Low");
+	click(all(body, ".nfo-filter-remove").find((el) => el.getAttribute("aria-label") === "Remove this action"));
+	pressButton("Cancel");
+	await flush();
+	assert.equal(JSON.stringify(vault.store.get("tasks")!.automations), before);
+});
+
+test("a new action or rule starts with a value its property can hold", async () => {
+	const schema = tasks([rule({ id: "r1" })]);
+	const vault = fakeVault([schema]);
+	openModals.length = 0;
+	new AutomationModal(vault.app as never, vault.store, vault.store.get("tasks")!, () => undefined).open();
+	const body = (currentModal() as unknown as { contentEl: HTMLElement }).contentEl;
+	click(all(body, ".nfo-automation-add").find((el) => el.textContent?.startsWith("+ Also set")));
+	click(all(body, ".nfo-filter-add").find((el) => el.textContent?.includes("Add a rule")));
+	pressButton("Save");
+	await flush();
+	const [first, second] = vault.store.get("tasks")!.automations!;
+	assert.deepEqual(first.also, [{ set: "status", to: "Todo" }], "a choice, not the word today");
+	assert.equal(second.to, "Todo");
+});
+
+test("through the store, a condition reads the row as it is shown, not as it is written", async () => {
+	const withTags = (rules: Automation[]) => {
+		const s = tasks(rules);
+		s.properties.push({ id: "tags", name: "Tags", type: "multiselect" });
+		return s;
+	};
+	const fires = async (only: Automation["only"], held: Record<string, unknown>) => {
+		const s = withTags([rule({ becomes: "", only, set: "owner", to: "Pat" })]);
+		const vault = fakeVault([s], { "Tasks/a.md": { status: "Todo", ...held } });
+		await vault.store.setValue(s, "Tasks/a.md", "status", "Done");
+		return vault.frontmatter("Tasks/a.md")!.owner === "Pat";
+	};
+	assert.equal(await fires([{ property: "archived", is: "false" }], {}), true, "no key reads as unchecked");
+	assert.equal(await fires([{ property: "archived", is: "false", not: true }], {}), false);
+	assert.equal(await fires([{ property: "archived", is: "true" }], { archived: "yes" }), true, "yes is checked");
+	assert.equal(await fires([{ property: "tags", is: "a", not: true }], { tags: "a, b" }), false, "a, b is two tags");
+	assert.equal(await fires([{ property: "tags", is: "b" }], { tags: "a, b" }), true);
+	assert.equal(await fires([{ property: "gone", is: "High", not: true }], {}), false, "a deleted property stops the rule");
+	assert.equal(await fires([{ property: "gone", is: "" }], {}), false);
+});
+
+test("through the store, a rule never writes a unique ID", async () => {
+	const s = tasks([rule({ set: "ticket", to: "5", also: [{ set: "owner", to: "Pat" }] })]);
+	s.properties.push({ id: "ticket", name: "Ticket", type: "uniqueid" });
+	const vault = fakeVault([s], { "Tasks/a.md": { status: "Todo" } });
+	await vault.store.setValue(s, "Tasks/a.md", "status", "Done");
+	assert.equal(vault.frontmatter("Tasks/a.md")!.ticket, undefined);
+	assert.equal(vault.frontmatter("Tasks/a.md")!.owner, "Pat");
+});

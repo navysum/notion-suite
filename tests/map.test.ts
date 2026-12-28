@@ -489,3 +489,40 @@ test("an older answer does not move the map after a newer search", async () => {
 test("a map with no way to search shows no search box", () => {
 	assert.equal(mount().container.querySelector(".nfo-map-search"), null);
 });
+
+test("a search goes only to the server that was agreed to, even if the address changed under an open box", async () => {
+	const asked: string[] = [];
+	const { container, map } = mount({}, rows, {}, async (url) => (asked.push(url), []));
+	type(container.querySelector(".nfo-map-search"), "my home");
+	click(button(container, "Find place"));
+	// The setting is changed while the question is still on screen.
+	map!.prefs.mapSearchUrl = "https://other.example/s?q={q}";
+	click(all(container, ".nfo-map-search-consent button").find((b) => b.textContent === "Search"));
+	await settle(5);
+	assert.deepEqual(asked, [], "nothing went to a server that was never named");
+	assert.match(container.querySelector(".nfo-map-search-consent")?.textContent ?? "", /other\.example/);
+});
+
+test("an answer that arrives after the map was drawn again still moves the map, once", async () => {
+	let answer: (value: unknown) => void = () => undefined;
+	const { container, ctx } = mount({}, rows, { mapSearchConsent: "nominatim.openstreetmap.org" },
+		() => new Promise((resolve) => (answer = resolve)));
+	type(container.querySelector(".nfo-map-search"), "Paris");
+	click(button(container, "Find place"));
+	ctx.refresh();
+	const before = all(container, ".nfo-map-pin").map((pin) => pin.style.top).join();
+	answer([{ lat: "48.85", lon: "2.35" }]);
+	await settle(5);
+	assert.ok(Math.abs(surfaceState(container).camera!.lat - 48.85) < 1e-6);
+	assert.notEqual(all(container, ".nfo-map-pin").map((pin) => pin.style.top).join(), before, "the map on screen moved");
+});
+
+test("a point with a height is still a place", () => {
+	assert.deepEqual(firstPlace({ features: [{ geometry: { coordinates: [2.35, 48.85, 35] } }] }), { lat: 48.85, lng: 2.35 });
+	assert.equal(firstPlace({ features: [{ geometry: { coordinates: [2.35] } }] }), null);
+});
+
+test("the address that is sent is the one that was checked", () => {
+	const url = searchUrl("https://good.example\\@evil.example/?q={q}", "x");
+	assert.equal(new URL(url).host, url.split("/")[2], "the text before the first slash is the host");
+});

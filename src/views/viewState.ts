@@ -64,6 +64,10 @@ export interface SurfaceState {
 	cleanup?: () => void;
 	/** Where a map has been moved to. Unset while it is fitting its pins. */
 	camera?: Camera;
+	/** Which place search is the newest, so an older answer cannot move the map. */
+	searchTurn?: number;
+	/** The map drawn last, so a search can tell whether the one it started from is still on screen. */
+	mapDrawn?: object;
 	/** A dashboard's panels, kept so their own state survives a redraw. */
 	panelHosts?: Map<string, PanelHost>;
 	/** What had the focus in a panel when its dashboard redrew. */

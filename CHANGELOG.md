@@ -43,9 +43,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   `at`, `reverse`, `sort`, `unique`. New dates: `year`, `month`, `date`, `day`, `hour`,
   `minute`, `timestamp`, `fromTimestamp`. `min` and `max` now take a list too, and skip empty
   text instead of giving an empty cell. A formula's answer keeps the places `round(x, places)`
-  asked for, instead of four. A formula now has limits, so one that goes wrong cannot slow
-  Obsidian down: no text over 100,000 characters, no list over 100,000 items, and about two
-  million characters and items passed to its functions in all; past any of them the cell is empty.
+  asked for, instead of four. A formula now has limits, so a cell cannot run away: no text
+  over 100,000 characters, no list over 100,000 items, and about two million characters and
+  items passed to its functions in all, counted for each row on its own; past any of them the
+  cell is empty.
   That also stops `replaceAll` from growing a text without limit.
 
 - **Undo for table edits.** An Undo button above the table, Ctrl/Cmd+Z in it, and the
@@ -60,6 +61,22 @@ This project follows [Semantic Versioning](https://semver.org/).
   focused entry by a day or a week.
 
 ### Fixed
+
+- **Rules.** Cancel in the rule editor now cancels changes to a rule's conditions and
+  extra actions too, where before they stayed in the live rule. A new condition's or
+  action's value starts as something its property can hold, not the word *today*. A
+  condition is read as the table shows the note (no key is an unticked box, `a, b` is two
+  tags), and a condition on a property that was deleted stops the rule. A rule never
+  writes a unique ID. Undo no longer sets rules off, so putting a Status back cannot make
+  a rule clear another property.
+- **Dragging a card from one board onto another database's board** on a dashboard no
+  longer writes the column's name into the card's note.
+- **The first edit to a note that had no properties at all can be undone.**
+- **A synced block's editor** keeps text typed while a save is under way, instead of
+  closing over it.
+- **A dashboard panel's `database: 2024`** is read as a name instead of being dropped.
+- **Formulas.** A list now weighs its text as well as its items toward the limit, and an
+  answer longer than 100,000 characters is an empty cell like any other past the cap.
 
 - **A formula could not start with a closing bracket in text.** `length(")")` and
   `concat(")", "x")` gave an empty cell.

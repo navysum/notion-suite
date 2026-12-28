@@ -689,9 +689,10 @@ A few things to know:
   `places` rounds to tens, hundreds and so on. A half goes to the higher number, so
   `round(-2.5)` is `-2`. A formula's answer shows four decimals, or as many as the
   largest `places` given to a `round` in it.
-- **A formula has limits**, so one that goes wrong cannot slow Obsidian down: no text
+- **A formula has limits**, so a cell cannot run away: no text
   longer than 100,000 characters, no list longer than 100,000 items, and about two million
-  characters and items in all passed to its functions. Past any of them the cell is empty.
+  characters and items in all passed to its functions, counted for each row on its
+  own. Past any of them the cell is empty.
 
 `replaceAll` takes a literal string, **not** a regular expression — `replaceAll(s, ".", "-")`
 replaces full stops, not every character. Notion's version takes a regex; this one
@@ -1369,6 +1370,7 @@ src/
     formula.ts       the formula language: tokenizer, parser, evaluator
     rollup.ts        gathering related values and collapsing them
     resolve.ts       rollup/formula resolution, with cycle protection
+    undo.ts          the list of edits that can be taken back
     calculate.ts     table footer calculations
     tree.ts          sub-items: building and walking the hierarchy
     order.ts         manual ordering positions
@@ -1411,7 +1413,6 @@ src/
     confirmModal.ts  confirm() and choose() dialogs
     widgetPanelModal.ts a dashboard's widget settings
     bulkModal.ts     setting one property across many rows
-    undo.ts          the list of edits that can be taken back
     filterBuilder.ts click-to-build filters and sorts
     propertyPanel.ts a row's properties at the top of its own note
     relationModal.ts picking which rows a relation points at

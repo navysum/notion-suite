@@ -450,11 +450,13 @@ export class DatabaseStore extends Events {
 		schema: DatabaseSchema,
 		rowPath: string,
 		propertyId: string,
-		change: (previous: unknown) => unknown
+		change: (previous: unknown) => unknown,
+		/** False for an undo, which puts a value back and must not set rules off. */
+		runRules = true
 	): Promise<unknown> {
 		let written: unknown;
 		await this.inTurn(() =>
-			this.write(schema, rowPath, propertyId, (previous) => (written = change(previous)))
+			this.write(schema, rowPath, propertyId, (previous) => (written = change(previous)), runRules)
 		);
 		return written;
 	}
@@ -463,7 +465,8 @@ export class DatabaseStore extends Events {
 		schema: DatabaseSchema,
 		rowPath: string,
 		propertyId: string,
-		change: (previous: unknown) => unknown
+		change: (previous: unknown) => unknown,
+		runRules = true
 	): Promise<void> {
 		const file = this.getFile(rowPath);
 		if (!file) return;
@@ -489,7 +492,7 @@ export class DatabaseStore extends Events {
 		if (prop?.type === "relation" && prop.reverseProperty) {
 			await this.mirrorRelation(schema, prop, file, previous, value);
 		}
-		await this.runAutomations(schema, file, propertyId, previous, value);
+		if (runRules) await this.runAutomations(schema, file, propertyId, previous, value);
 		this.invalidate();
 	}
 
@@ -513,9 +516,13 @@ export class DatabaseStore extends Events {
 		// A condition sees the row as the edit leaves it, a relation by its titles.
 		const read = (id: string): unknown => {
 			const value = id === propertyId ? after : this.readRaw(file, id);
-			return schema.properties.find((p) => p.id === id)?.type === "relation" ? linkTitles(value) : value;
+			const prop = schema.properties.find((p) => p.id === id);
+			// As the table shows it: no key is an unticked box, and "a, b" is two tags.
+			if (!prop) return undefined;
+			return prop.type === "relation" ? linkTitles(value) : coerce(prop, value);
 		};
-		const rules = firedBy(schema.automations, propertyId, before, after, reads, read);
+		const known = (id: string) => schema.properties.some((p) => p.id === id);
+		const rules = firedBy(schema.automations, propertyId, before, after, reads, read, known);
 		if (rules.length === 0) return;
 
 		await this.app.fileManager.processFrontMatter(
@@ -526,7 +533,7 @@ export class DatabaseStore extends Events {
 					// A rule must not write a computed property: the value would
 					// be overwritten on the next read, leaving a key that looks
 					// like data and is not.
-					if (target && DERIVED_TYPES.includes(target.type)) continue;
+					if (target && (DERIVED_TYPES.includes(target.type) || target.type === "uniqueid")) continue;
 					const value = resolveValue(action, target);
 					if (value === null || value === "") delete frontmatter[action.set];
 					else frontmatter[action.set] = value;
@@ -548,7 +555,9 @@ export class DatabaseStore extends Events {
 		// row would lose every value for that moment, and a bar or card would vanish.
 		if (cache) this.indexed.set(file, cache.frontmatter);
 		const cached = this.indexed.get(file);
-		return cached && { ...cached, ...this.written.get(file) };
+		const written = this.written.get(file);
+		// A note with no properties yet has no cached ones, and what was just written is all it holds.
+		return cached || written ? { ...cached, ...written } : undefined;
 	}
 
 	private remember(file: TFile, key: string, value: unknown): void {

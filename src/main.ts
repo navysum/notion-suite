@@ -44,6 +44,7 @@ import { PageStyleModal } from "./ui/pageStyleModal";
 import { createStarterWorkspace } from "./ui/starter";
 import { SetupModal } from "./ui/setupModal";
 import { runDetached } from "./utils/async";
+import { searchHost } from "./utils/geo";
 import type { MapAccess } from "./views/map";
 import { CsvImportModal } from "./ui/csvImportModal";
 import { createApi, NotionSuiteApi } from "./api";
@@ -481,8 +482,12 @@ export default class NotionForObsidian extends Plugin {
 		return {
 			prefs: this.settings,
 			save: () => runDetached("remember that", () => this.saveSettings()),
-			// Only called by a map after the user agreed to that search server.
+			// The one place a search leaves the machine: only to the server agreed to.
 			find: async (url) => {
+				const { mapSearchUrl, mapSearchConsent } = this.settings;
+				if (!mapSearchConsent || searchHost(mapSearchUrl) !== mapSearchConsent || new URL(url).host !== mapSearchConsent) {
+					throw new Error("That search server was not agreed to.");
+				}
 				const answer = await requestUrl({ url, headers: { Accept: "application/json" } });
 				return answer.json as unknown;
 			},

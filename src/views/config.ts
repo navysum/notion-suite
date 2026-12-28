@@ -424,9 +424,8 @@ function parsePanels(raw: unknown): DashboardPanel[] | undefined {
 		else if (isMap(value.chart)) panel.chart = value.chart;
 		else if (isMap(value.widget)) panel.widget = value.widget;
 		// Only a view names a database here: a chart and a widget carry theirs inside.
-		if ((panel.view !== undefined || panel.type) && typeof value.database === "string" && value.database.trim()) {
-			panel.database = value.database.trim();
-		}
+		const database = value.database === undefined ? "" : asText(value.database).trim();
+		if ((panel.view !== undefined || panel.type) && database) panel.database = database;
 		return panel;
 	});
 }

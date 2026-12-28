@@ -27,7 +27,7 @@ export class AutomationModal extends Modal {
 	) {
 		super(app);
 		// A copy, so closing without saving really does change nothing.
-		this.rules = (schema.automations ?? []).map((rule) => ({ ...rule }));
+		this.rules = structuredClone(schema.automations ?? []);
 	}
 
 	onOpen(): void {
@@ -58,7 +58,7 @@ export class AutomationModal extends Modal {
 				when: watchable.id,
 				becomes: "",
 				set: settable.id,
-				to: "today",
+				to: this.defaultTo(settable.id),
 			});
 			this.draw();
 		});
@@ -201,7 +201,7 @@ export class AutomationModal extends Modal {
 		link("+ Also set…", () => {
 			const first = this.settable()[0];
 			if (!first) return;
-			rule.also = [...(rule.also ?? []), { set: first.id, to: "today" }];
+			rule.also = [...(rule.also ?? []), { set: first.id, to: this.defaultTo(first.id) }];
 			this.draw();
 		});
 	}

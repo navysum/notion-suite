@@ -71,13 +71,19 @@ const isAction = (value: unknown): value is Action =>
  * it is after the edit. Rules are typed by hand into a settings file, so a
  * condition that is not shaped right fails the whole list.
  */
-export function holds(only: unknown, read: (propertyId: string) => unknown): boolean {
+export function holds(
+	only: unknown,
+	read: (propertyId: string) => unknown,
+	/** Whether a property is one the database has: a condition on one it lacks stops the rule. */
+	known: (propertyId: string) => boolean = () => true
+): boolean {
 	if (only === undefined) return true;
 	if (!Array.isArray(only)) return false;
 	return only.every((condition: unknown) => {
 		if (!isObject(condition) || typeof condition.property !== "string" || typeof condition.is !== "string") {
 			return false;
 		}
+		if (!known(condition.property)) return false;
 		const value = read(condition.property);
 		const items = (Array.isArray(value) ? value : [value]).filter((item) => asText(item).trim() !== "");
 		const wanted = asKey(condition.is.trim());
@@ -163,9 +169,10 @@ export function firedBy(
 	after: unknown,
 	reads: unknown = after,
 	/** A property's value in the row once the edit is made, for conditions. */
-	read: (propertyId: string) => unknown = () => undefined
+	read: (propertyId: string) => unknown = () => undefined,
+	known: (propertyId: string) => boolean = () => true
 ): Automation[] {
 	return (rules ?? []).filter(
-		(rule) => shouldFire(rule, propertyId, before, after, reads) && holds(rule.only, read)
+		(rule) => shouldFire(rule, propertyId, before, after, reads) && holds(rule.only, read, known)
 	);
 }

@@ -168,7 +168,10 @@ test("nothing reaches the network without a setting behind it", () => {
 	// The one request there is, a place search, which a map makes only after the
 	// user agreed to that server, and which the map's own test holds to.
 	const search = /^\s*const answer = await requestUrl\(\{ url, headers/;
-	const asks = /mapSearchConsent === host/.test(sources.get(path.join("views", "map.ts")) ?? "");
+	// Both the map, which asks first, and the one call, which will not go anywhere else.
+	const asks =
+		/mapSearchConsent === host/.test(sources.get(path.join("views", "map.ts")) ?? "") &&
+		/new URL\(url\)\.host !== mapSearchConsent/.test(sources.get("main.ts") ?? "");
 	for (const [file, text] of sources) {
 		text.split("\n").forEach((line, i) => {
 			if (!/\b(fetch|XMLHttpRequest|requestUrl|WebSocket|EventSource)\s*\(/.test(line)) return;

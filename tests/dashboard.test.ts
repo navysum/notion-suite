@@ -402,7 +402,7 @@ panels:
 	assert.deepEqual(panels[0], { database: "Projects", type: "board", width: "full" });
 	assert.deepEqual(panels[1], { database: "Projects", view: "Live" });
 	assert.equal(panels[2].database, undefined, "a chart names its database inside its own keys");
-	assert.deepEqual(panels[3], { type: "list" }, "a database that is not a name is not kept");
+	assert.deepEqual(panels[3], { type: "list", database: "3" }, "a database named 3 is a name, so a mistake shows as no such database");
 	assert.deepEqual(panels[4], { type: "list" });
 });
 

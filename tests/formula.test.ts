@@ -828,3 +828,12 @@ test("operators and switch are charged for large text, and a long text is not a 
 	assert.equal(f(`"${"1".repeat(64)}" * 0`), 0, "64 characters can still be a number");
 	assert.equal(f(`"${"1".repeat(65)}" * 0`), null, "65 cannot");
 });
+
+test("a list is weighed by its text, and an answer past the cap is no answer", () => {
+	const items = 'let l = split(repeat(repeat("x", 999) + ",", 100), ","); ';
+	const many = (n: number, part: string) => Array(n).fill(part).join(" + ");
+	assert.equal(f(`${items}${many(70, "length(sort(l))")}`), null, "seventy sorts of a hundred long items");
+	assert.equal(f(`${items}${many(3, "length(sort(l))")}`), 303, "a few are fine");
+	assert.equal(f('split(repeat("a", 100000), "")'), null, "a list that joins to far more than the cap is empty");
+	assert.equal(f('repeat("a", 100000)'), "a".repeat(100000), "exactly the cap is fine");
+});

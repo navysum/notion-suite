@@ -321,6 +321,9 @@ async function moveCard(
 	view?: ViewConfig,
 	visible: DatabaseRow[] = []
 ): Promise<void> {
+	// A card from another database, dropped here from beside this board on a
+	// dashboard, is not this database's to write a column name into.
+	if (!ctx.store.rows(ctx.schema).some((row) => row.path === path)) return;
 	// Reordering within one column is a position change, not a group change --
 	// and it is the only case where the user was asking about order, so it is
 	// the only case that may offer to set ordering up.

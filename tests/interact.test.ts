@@ -268,6 +268,34 @@ test("dragging a card between columns writes only the column it landed in", asyn
 	assert.equal(written[0].path, "Databases/Tasks/Launch.md");
 });
 
+/**
+ * A dashboard puts boards of different databases side by side. A card dragged
+ * from one onto the other used to write the other's column name into its own note.
+ */
+test("a card from another database dropped on this board writes nothing", async () => {
+	const rows = family();
+	const { store, written } = fakeStore(rows);
+	const container = host();
+	const ctx = {
+		app: { workspace: fakeWorkspace([]).workspace },
+		store,
+		schema,
+		sourcePath: "Note.md",
+		refresh: () => undefined,
+	} as unknown as ViewContext;
+	renderDatabaseView(container, ctx, board);
+
+	const transfer = dataTransfer();
+	transfer.setData("text/nfo-row", "Projects/Elsewhere.md");
+	transfer.setData("text/nfo-group", "Todo");
+	const target = all(container, ".nfo-board-column").find((col) => col.textContent?.startsWith("Done"));
+	assert.ok(target, "no Done column to drop into");
+	target.querySelector(".nfo-board-cards")?.dispatchEvent(dragEvent("drop", transfer));
+	await Promise.resolve();
+	await Promise.resolve();
+	assert.deepEqual(written, []);
+});
+
 /* ---------------------------------------------------------- bulk delete */
 
 const bulkTable: ViewConfig = { type: "table", db: "Tasks" } as unknown as ViewConfig;
