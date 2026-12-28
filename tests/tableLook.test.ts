@@ -24,7 +24,7 @@ import { applyFilter } from "../src/db/query";
 import { createInlineRow } from "../src/views/table";
 import { DatabaseStore } from "../src/db/store";
 import { toISODate } from "../src/utils/dates";
-import { ColorRule, DatabaseRow, DatabaseSchema, ViewConfig } from "../src/types";
+import { ColorRule, DatabaseRow, DatabaseSchema, FilterGroup, FilterNode, VIEW_TYPES, ViewConfig } from "../src/types";
 
 function day(offset: number): string {
 	const d = new Date();
@@ -366,6 +366,58 @@ test("rules survive the trip to a block and back", () => {
 	}
 });
 
+/** A sentence cannot hold all of these; whatever is written has to read back the same. */
+test("rules with awkward names and values read back exactly", () => {
+	const awkward = [
+		"When", "when", "a when b", "R and D", "this or that", "and", "or", "is", "x is y", 'say "hi"', "it's",
+		"'quoted'", "a, b", "#tag", "a # b", "key: value", "(a", "a) or (b", "[x]", "{y}", " padded ", "", "true",
+		"yes", "3", "-", "back\\slash", "two\nlines", ">= 3", "contains", "Due before today", "$& $1",
+	];
+	const both = (one: FilterNode, conjunction: "and" | "or" = "and"): FilterGroup => ({
+		conjunction,
+		rules: [one, { property: "Status", operator: "is", value: "Done" }],
+	});
+	const rules: ColorRule[] = awkward.flatMap((word): ColorRule[] => [
+		{ color: "red", filter: both({ property: "Team", operator: "is", value: word }) },
+		{ color: "blue", filter: both({ property: "Team", operator: "is_not", value: word }, "or") },
+		...(word
+			? [
+					{ color: "green" as const, property: word, filter: both({ property: "Due", operator: "is_not_empty" }) },
+					{ color: "gray" as const, filter: both({ property: word, operator: "is_empty" }) },
+				]
+			: []),
+		{ color: "pink", filter: both(both({ property: "Team", operator: "contains", value: word }, "or")) },
+	]);
+	rules.push(
+		{ color: "red", filter: { conjunction: "and", rules: [{ property: "n", operator: "gte", value: 3 }] } },
+		{ color: "red", filter: { conjunction: "or", rules: [{ property: "n", operator: "is", value: true }] } }
+	);
+	for (const each of rules) {
+		const value = colorRulesValue([each]);
+		assert.ok(!value.includes("\n"));
+		const back = parseViewBlock(setBlockKey("database: Tasks", "colors", value)).config!.colorRules;
+		assert.deepEqual(back, [each], value);
+	}
+	assert.deepEqual(
+		parseViewBlock(setBlockKey("database: Tasks", "colors", colorRulesValue(rules))).config!.colorRules,
+		rules
+	);
+	// An ordinary rule stays a sentence somebody can edit.
+	assert.equal(colorRulesValue(rulesOf("red Due when Due before today")), '["red Due when Due before today"]');
+});
+
+test("a spelled-out rule that makes no sense is dropped", () => {
+	const colors = (value: unknown) =>
+		parseViewBlock(`database: Tasks\ncolors: ${JSON.stringify(value)}`).config!.colorRules;
+	const when = { property: "Status", operator: "is", value: "Done" };
+	assert.equal(colors([{ color: "red", when }])?.length, 1);
+	assert.equal(colors([{ color: "mauve", when }]), undefined);
+	assert.equal(colors([{ color: "red" }]), undefined);
+	assert.equal(colors([{ color: "red", when: { ...when, operator: "resembles" } }]), undefined);
+	assert.equal(colors([{ color: "red", when: { ...when, operator: "constructor" } }]), undefined);
+	assert.equal(colors([{ color: "red", when: { operator: "is" } }]), undefined);
+});
+
 test("relative dates and 'is not' pick the right rows", () => {
 	const names = (line: string) => applyFilter(makeSchema(), rows, rule(`red when ${line}`).filter).map((r) => r.name);
 	assert.deepEqual(names("Due before today"), ["late", "finished"]);
@@ -414,6 +466,7 @@ for (const [type, selector] of [
 	["list", ".nfo-list-item"],
 	["calendar", ".nfo-calendar-event"],
 	["timeline", ".nfo-timeline-bar"],
+	["feed", ".nfo-feed-post"],
 ] as const) {
 	test(`the ${type} view applies the rules`, () => {
 		const { container } = mount(
@@ -425,6 +478,24 @@ for (const [type, selector] of [
 		assert.match(coloured[0].textContent ?? "", /late/);
 	});
 }
+
+test("a feed colours one property, and explains a rule it shows no reason for", () => {
+	const { container } = mount(
+		view({ type: "feed", hiddenProperties: ["note"], colorRules: rulesOf("red Due when Note is a, b") })
+	);
+	const post = all(container, ".nfo-feed-post").find((el) => /late/.test(el.textContent ?? ""))!;
+	assert.equal(painted(post), undefined);
+	assert.equal(painted(post.querySelector('[data-nfo-prop="due"]')), "red");
+	assert.deepEqual(texts(post, ".nfo-rule-note"), ["Note is a, b"]);
+});
+
+test("colour rules are offered only where there are rows to colour", () => {
+	for (const type of VIEW_TYPES) {
+		const { container } = mount(view({ type }));
+		openMore(container);
+		assert.equal(menuTitles().includes("Colour rules…"), !["form", "dashboard"].includes(type), type);
+	}
+});
 
 test("a card colours the one property a cell rule names, and explains unseen ones", () => {
 	const { container } = mount(
@@ -676,4 +747,29 @@ test("an edit that would leave broken or missing settings is not written", async
 	const broken = await editBlock('```notion-db\n{"database": "T"}\n```', 0, 2);
 	assert.equal(broken.ok, false);
 	assert.match(broken.after, /^```notion-db\n\{"database": "T"\}\n```$/);
+});
+
+/** The window once passed conditions around as text, which split this one in two. */
+test("the colour rules window keeps a value holding 'or' in one piece", () => {
+	const filter: FilterGroup = {
+		conjunction: "or",
+		rules: [
+			{ property: "Name", operator: "is", value: "this or that" },
+			{ property: "Name", operator: "is", value: "x" },
+		],
+	};
+	const before = JSON.stringify(filter);
+	const { body, saved } = openRules([{ color: "red", filter }]);
+	const values = all(body, "input.nfo-filter-value") as HTMLInputElement[];
+	assert.deepEqual(values.map((input) => input.value), ["this or that", "x"]);
+	values[1].value = "R or D";
+	values[1].dispatchEvent(new Event("input"));
+	assert.equal(JSON.stringify(filter), before, "nothing changes before Save");
+	pressButton("Save");
+	const rules = saved()!;
+	assert.deepEqual(rules[0].filter.rules.map((rule) => "value" in rule && rule.value), ["this or that", "R or D"]);
+	assert.deepEqual(
+		parseViewBlock(setBlockKey("database: Tasks", "colors", colorRulesValue(rules))).config!.colorRules,
+		rules
+	);
 });

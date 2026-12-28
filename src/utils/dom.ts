@@ -44,3 +44,17 @@ export function rowIcon(container: HTMLElement, icon: string | undefined): void 
 	if (!icon) return;
 	container.createSpan({ cls: "nfo-row-icon", text: icon });
 }
+
+/** Let the keyboard reach something that is only a click target, and Enter or Space press it. */
+export function pressable(control: HTMLElement): void {
+	control.setAttribute("tabindex", "0");
+	control.setAttribute("role", "button");
+	control.addEventListener("keydown", (evt) => {
+		if (evt.key !== "Enter" && evt.key !== " ") return;
+		evt.preventDefault();
+		const at = control.getBoundingClientRect();
+		control.dispatchEvent(
+			new MouseEvent("click", { bubbles: true, clientX: at.left, clientY: at.bottom })
+		);
+	});
+}

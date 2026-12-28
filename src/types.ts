@@ -382,6 +382,8 @@ export interface ViewConfig {
 	freeze?: boolean;
 	/** Conditional colouring, in order of precedence. */
 	colorRules?: ColorRule[];
+	/** Form: the heading of a page's own form, which has no name to use. */
+	title?: string;
 	/** Form: the text under the title. */
 	description?: string;
 	/** Form: what to ask, in order. Absent asks for everything that can be answered. */

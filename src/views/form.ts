@@ -4,6 +4,7 @@ import { findProperty } from "../db/query";
 import { isEmpty } from "../db/value";
 import { FormEditorModal, FormSettings } from "../ui/formEditorModal";
 import { runDetached } from "../utils/async";
+import { pressable } from "../utils/dom";
 import { asText } from "../utils/text";
 import { addEditButton } from "./blockEdit";
 import { renderCell } from "./cells";
@@ -57,12 +58,12 @@ export function renderForm(
 	const form = parent.createDiv({ cls: "nfo-form" });
 
 	const head = form.createDiv({ cls: "nfo-form-head" });
-	head.createDiv({ cls: "nfo-form-title", text: view.name || ctx.schema.name });
+	head.createDiv({ cls: "nfo-form-title", text: view.name || view.title || ctx.schema.name });
 	addEditButton(head, "Edit form", () => {
 		new FormEditorModal(
 			ctx.app,
 			ctx.schema,
-			{ title: view.name, description: view.description ?? "", questions },
+			{ title: view.name || view.title || "", description: view.description ?? "", questions },
 			(settings) => saveForm(ctx, view, settings)
 		).open();
 	}).addClass("nfo-form-edit");
@@ -117,7 +118,7 @@ export function renderForm(
 			renderCell(box, picking, row, prop!);
 			// A select cell's outer box shares the picker's class, so go one level in.
 			control = box.querySelector<HTMLElement>(".nfo-cell > .nfo-cell-select, input");
-			if (control?.classList.contains("nfo-cell-select")) openByKeyboard(control);
+			if (control?.classList.contains("nfo-cell-select")) pressable(control);
 		}
 		control?.setAttribute("aria-label", label);
 		control?.setAttribute("data-form-key", question.property);
@@ -174,26 +175,13 @@ export function renderForm(
 	submit.addEventListener("click", () => runDetached("send that form", send));
 }
 
-/** The pickers open on a click; let Enter and Space press it too. */
-function openByKeyboard(control: HTMLElement): void {
-	control.setAttribute("tabindex", "0");
-	control.setAttribute("role", "button");
-	control.addEventListener("keydown", (evt) => {
-		if (evt.key !== "Enter" && evt.key !== " ") return;
-		evt.preventDefault();
-		const at = control.getBoundingClientRect();
-		control.dispatchEvent(
-			new MouseEvent("click", { bubbles: true, clientX: at.left, clientY: at.bottom })
-		);
-	});
-}
-
 /** Keep an edited form wherever it came from: a saved view, or a block in a note. */
 function saveForm(ctx: ViewContext, view: ViewConfig, settings: FormSettings): void {
 	const { title, description, questions } = settings;
-	Object.assign(view, { name: title, description, questions });
+	Object.assign(view, { description, questions });
 	const saved = ctx.schema.views.some((v) => v.id === view.id);
 	if (!saved && ctx.persistKeys) {
+		view.name = title;
 		ctx.persistKeys([
 			["title", JSON.stringify(title)],
 			["description", JSON.stringify(description)],
@@ -202,11 +190,14 @@ function saveForm(ctx: ViewContext, view: ViewConfig, settings: FormSettings): v
 		ctx.refresh();
 		return;
 	}
+	// Naming a page's own form would list it as a saved view.
+	if (view.name) view.name = title || ctx.schema.name;
+	else view.title = title;
 	runWrite(
 		ctx,
 		"save that form",
 		ctx.store.updateDatabase(ctx.schema.id, (schema) => {
-			const next: ViewConfig = { ...view, type: "form", name: title || schema.name };
+			const next: ViewConfig = { ...view };
 			const at = schema.views.findIndex((v) => v.id === view.id);
 			if (at === -1) schema.views.push(next);
 			else schema.views[at] = next;

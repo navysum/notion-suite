@@ -363,7 +363,7 @@ class StubTextComponent implements StubText {
 	placeholder = "";
 	value = "";
 	handler?: (value: string) => void;
-	inputEl = makeEl();
+	inputEl = makeEl("input");
 	setPlaceholder(text: string): this {
 		this.placeholder = text;
 		return this;
@@ -522,8 +522,8 @@ function contains(root: unknown, node: unknown): boolean {
  * suites, so fall back to an object that swallows those calls. When
  * `tests/dom.ts` has installed a document, this is a real element.
  */
-function makeEl(): HTMLElement {
-	if (typeof document !== "undefined") return document.createElement("div");
+function makeEl(tag = "div"): HTMLElement {
+	if (typeof document !== "undefined") return document.createElement(tag);
 	const noop = (): HTMLElement => makeEl();
 	return {
 		addClass: noop,

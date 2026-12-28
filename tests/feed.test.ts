@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { all, click, host, installDom, settle, texts } from "./dom";
-import { Component, markdownHook, markdownRenders } from "./obsidian-stub";
+import { clickMenuItem, Component, markdownHook, markdownRenders } from "./obsidian-stub";
 
 installDom();
 
@@ -197,4 +197,99 @@ test("a Windows line ending does not hide a feed block from the check", async ()
 	mount({}, [row("one", day(1))], { "Journal/one.md": body });
 	await settle(20);
 	assert.doesNotMatch(markdownRenders[0].markdown, /```notion-db/);
+});
+
+test("exporting a feed writes the rows it shows", async () => {
+	const rows = [row("old", day(1)), row("new", day(3)), row("mid", day(2))];
+	const { container, ctx } = mount({ pageSize: 2 }, rows);
+	let exported: string[] = [];
+	(ctx.store as unknown as Record<string, unknown>).writeCsv = (_s: unknown, out: DatabaseRow[]) => {
+		exported = out.map((each) => each.name);
+		return Promise.resolve("x.csv");
+	};
+	click(container.querySelector('[aria-label="More"]'));
+	clickMenuItem("Export to CSV");
+	await settle(10);
+	assert.deepEqual(exported, titles(container));
+	assert.deepEqual(exported, ["new", "mid"]);
+});
+
+// --- the network ------------------------------------------------------------
+
+/** What one post hands to Obsidian to draw, without the invisible breaks. */
+async function drawn(body: string, { allow = false, notes = {} as Record<string, string> } = {}) {
+	markdownRenders.length = 0;
+	const { ctx, parent } = mount({}, [], { "Journal/one.md": body, ...notes });
+	ctx.allowRemote = allow;
+	(ctx.app as unknown as Record<string, unknown>).metadataCache = {
+		getFirstLinkpathDest: (link: string) => {
+			const path = /\.\w+$/.test(link) ? link : `${link}.md`;
+			return path in notes ? { path, extension: path.split(".").pop() } : null;
+		},
+	};
+	ctx.store.rows = () => [row("one", day(1))];
+	ctx.refresh();
+	await settle(20);
+	parent.unload();
+	return { raw: markdownRenders[0].markdown, seen: markdownRenders[0].markdown.replace(/\u200b/g, "") };
+}
+
+test("remote pictures in a post are links until they are allowed", async () => {
+	const body = [
+		"![a photo](https://x.example/p.png)",
+		'![](//x.example/p.png "t")',
+		"[![badge](https://x.example/b.svg)](https://page.example)",
+		"![by name][ref]",
+		"!![twice](https://x.example/p.png)",
+		"",
+		"[ref]: https://x.example/r.png",
+	].join("\n");
+	const { raw, seen } = await drawn(body);
+	assert.doesNotMatch(raw, /!\[/);
+	assert.match(seen, /^\[a photo\]\(https:\/\/x\.example\/p\.png\)$/m);
+	assert.match(seen, /^\[image\]\(\/\/x\.example/m);
+	assert.match(seen, /^\[badge\]\(https:\/\/page\.example\)$/m);
+	assert.equal((await drawn(body, { allow: true })).raw, body);
+});
+
+test("raw HTML that would load something is shown as text until it is allowed", async () => {
+	for (const tag of [
+		'<img src="https://x.example/p.png">',
+		"<IMG\nSRC=//x.example/p.png>",
+		'<img alt=">" src="https://x.example/p.png">',
+		'<img src="https&#58;//x.example/p.png">',
+		'<iframe src="https://x.example"></iframe>',
+		'<video poster="https://x.example/p.png"></video>',
+		'<source srcset="app://a.png, https://x.example/p.png 2x">',
+		'<div style="background: url(https://x.example/p.png)">',
+		"<style>@import 'https://x.example/a.css';</style>",
+	]) {
+		const { raw, seen } = await drawn(tag);
+		assert.doesNotMatch(raw, /^<\w/, tag);
+		assert.equal(seen, tag);
+		assert.equal((await drawn(tag, { allow: true })).raw, tag);
+	}
+});
+
+test("what is stored in the vault, links and code samples are left as written", async () => {
+	const local = [
+		'![a](Pics/a%20(1).png "t") ![b](<a b.jpg>) ![c](data:image/png;base64,AA//BB) ![[p.png]]',
+		'<img src="app://local/p.png"> <img src="data:image/png;base64,AA//BB"> <b style="color: red">x</b>',
+		'[link](https://x.example) <a href="https://x.example">link</a> <https://x.example>',
+	].join("\n\n");
+	assert.equal((await drawn(local, { notes: { "p.png": "" } })).raw, local);
+	const sample = 'Write `![a](https://x.example/p.png)` or:\n\n```html\n<img src="https://x.example/p.png">\n```';
+	assert.equal((await drawn(sample)).seen, sample);
+});
+
+/** Obsidian draws an embedded note itself, with whatever is in it. */
+test("an embedded note is a link when it, or one inside it, holds something remote", async () => {
+	const notes = {
+		"Plain.md": "just words, and ![[Plain]] itself",
+		"Remote.md": "![x](https://x.example/p.png)",
+		"Outer.md": "![[Remote#Part]]",
+		"Board.canvas": "",
+	};
+	const { raw } = await drawn("![[Plain]] ![[Remote]] ![[Outer|o]] ![[Board.canvas]] ![[Missing]]", { notes });
+	assert.deepEqual(raw.match(/!?\[\[[^\]]+/g), ["![[Plain", "[[Remote", "[[Outer|o", "[[Board.canvas", "![[Missing"]);
 });

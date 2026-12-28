@@ -12,6 +12,8 @@ installDom();
 import { parseCoordinates } from "../src/utils/geo";
 import { renderDatabaseView } from "../src/views/renderer";
 import { ViewContext } from "../src/views/context";
+import { tileHost } from "../src/views/map";
+import { surfaceState } from "../src/views/viewState";
 import { parseViewBlock } from "../src/views/config";
 import { InsertViewModal } from "../src/ui/modals";
 import { DatabaseStore } from "../src/db/store";
@@ -260,6 +262,63 @@ test("dragging pans the map", () => {
 	fire(document.body, "pointermove", { clientX: 1000, clientY: 0 });
 	fire(document.body, "pointerup", {});
 	assert.notEqual(tiles().join(), before);
+});
+
+test("colour rules paint the pins and the rows without a place, and say why", () => {
+	const rule = (name: string) =>
+		parseViewBlock(`database: Places\ncolors: [red when Name is ${name}, blue when Where is not empty]`).config!
+			.colorRules!;
+	const { container } = mount({ colorRules: rule("Nowhere") });
+	const pin = button(container, "Sydney (Where is not empty)");
+	assert.ok(pin?.classList.contains("nfo-rule-blue"), String(pins(container)));
+	const [nowhere, garbled] = all(container, ".nfo-map-missing-item");
+	assert.ok(nowhere.classList.contains("nfo-rule-red"));
+	assert.ok(garbled.classList.contains("nfo-rule-blue"));
+
+	// One pin for several rows is painted only when the same rule matches them all.
+	const same = [row("A", "1, 1"), row("B", "1, 1")];
+	const mixed = mount({ colorRules: rule("A") }, same).container.querySelector(".nfo-map-pin")!;
+	assert.equal(mixed.classList.contains("nfo-rule"), false);
+	assert.equal(mixed.getAttribute("aria-label"), "2 rows: A (Name is A), B (Where is not empty)");
+	const alike = mount({ colorRules: rule("Z") }, same).container.querySelector(".nfo-map-pin")!;
+	assert.ok(alike.classList.contains("nfo-rule-blue"));
+});
+
+test("a second finger does not make the map jump", () => {
+	const { container } = mount({}, [rows[0]]);
+	const at = () => surfaceState(container).camera?.lng;
+	fire(viewport(container), "pointerdown", { pointerId: 1, clientX: 100, clientY: 0, button: 0 });
+	fire(viewport(container), "pointerdown", { pointerId: 2, clientX: 300, clientY: 0, button: 0 });
+	fire(document.body, "pointermove", { pointerId: 1, clientX: 90, clientY: 0 });
+	const moved = at();
+	fire(document.body, "pointermove", { pointerId: 2, clientX: 400, clientY: 0 });
+	fire(document.body, "pointerup", { pointerId: 2 });
+	assert.equal(at(), moved);
+	fire(document.body, "pointermove", { pointerId: 1, clientX: 80, clientY: 0 });
+	assert.notEqual(at(), moved, "lifting the second finger stopped the first");
+	fire(document.body, "pointerup", { pointerId: 1 });
+});
+
+test("a tile address may not choose its server by tile", () => {
+	for (const bad of [
+		"https://t{x}.example.com/{z}/{y}/{x}.png",
+		"https://{z}.example.com/{z}/{x}/{y}.png",
+		"https://example.com:{y}/{z}/{x}/{y}.png",
+	]) {
+		assert.equal(tileHost(bad), null, bad);
+	}
+	assert.equal(tileHost("https://{s}.tile.example/{z}/{x}/{y}.png"), "a.tile.example");
+});
+
+test("a placeholder used twice is filled in twice", () => {
+	const { tiles } = mount({}, [rows[0]], {
+		mapConsent: "a.t.example",
+		mapTileUrl: "https://{s}.t.example/{s}/{z}/{x}/{y}.png?z={z}&x={x}&y={y}",
+	});
+	assert.ok(tiles().length > 0);
+	for (const src of tiles()) {
+		assert.match(src, /^https:\/\/a\.t\.example\/a\/(\d+)\/(\d+)\/(\d+)\.png\?z=\1&x=\2&y=\3$/);
+	}
 });
 
 test("with no location property the view says so and offers the choice", () => {

@@ -33,6 +33,8 @@ export function addViewOptions(menu: Menu, ctx: ViewContext, view: ViewConfig, t
 				})
 		);
 	}
+	// Neither shows rows of its own to colour.
+	if (type === "form" || type === "dashboard") return;
 	menu.addItem((item) =>
 		item
 			.setTitle("Colour rules…")

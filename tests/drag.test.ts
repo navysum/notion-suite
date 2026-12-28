@@ -19,11 +19,15 @@ interface PointerInit {
 	x?: number;
 	y?: number;
 	pointerType?: string;
+	pointerId?: number;
 }
 
-function pointer(el: Element | Document, { type, x = 0, y = 0, pointerType = "touch" }: PointerInit) {
+function pointer(
+	el: Element | Document,
+	{ type, x = 0, y = 0, pointerType = "touch", pointerId = 1 }: PointerInit
+) {
 	const evt = new Event(type, { bubbles: true, cancelable: true });
-	Object.assign(evt, { clientX: x, clientY: y, pointerType });
+	Object.assign(evt, { clientX: x, clientY: y, pointerType, pointerId, button: 0 });
 	el.dispatchEvent(evt);
 	return evt;
 }
@@ -136,4 +140,56 @@ test("closestMatch finds the container a drop landed in", () => {
 	assert.equal(closestMatch(deep, ".nfo-card"), inner);
 	assert.equal(closestMatch(deep, ".nothing-like-this"), null);
 	assert.equal(closestMatch(null, ".nfo-card"), null);
+});
+
+/* -------------------------------------------------- windows and fingers */
+
+/** A popout window has a document of its own, and its events stay in it. */
+test("a gesture in a popout window is not finished by the main window", () => {
+	const popout = document.implementation.createHTMLDocument("popout");
+	const el = popout.createElement("div") as unknown as HTMLElement;
+	popout.body.appendChild(el);
+	let drops = 0;
+	enableTouchDrag(el, { onDrop: () => drops++ }, { mouse: true });
+
+	pointer(el, { type: "pointerdown", pointerType: "mouse" });
+	pointer(popout, { type: "pointerup", pointerType: "mouse" });
+	pointer(document, { type: "pointermove", x: 300, pointerType: "mouse" });
+	pointer(document, { type: "pointerup", x: 300, pointerType: "mouse" });
+	assert.equal(drops, 0, "a click in one window became a drag in the other");
+
+	pointer(el, { type: "pointerdown", pointerType: "mouse" });
+	pointer(popout, { type: "pointermove", x: 300, pointerType: "mouse" });
+	pointer(popout, { type: "pointerup", x: 300, pointerType: "mouse" });
+	assert.equal(drops, 1, "dragging does not work in the popout itself");
+});
+
+test("a second finger neither moves nor drops what the first is dragging", async () => {
+	const el = card();
+	const moves: number[] = [];
+	let drops = 0;
+	enableTouchDrag(el, { onMove: (_over, at) => moves.push(at.x), onDrop: () => drops++ });
+
+	pointer(el, { type: "pointerdown", x: 10, pointerId: 1 });
+	await wait(LONG_PRESS_MS + 60);
+	pointer(el, { type: "pointerdown", x: 200, pointerId: 2 });
+	pointer(document, { type: "pointermove", x: 210, pointerId: 2 });
+	pointer(document, { type: "pointerup", x: 210, pointerId: 2 });
+	assert.deepEqual([moves, drops], [[], 0]);
+	pointer(document, { type: "pointermove", x: 20, pointerId: 1 });
+	pointer(document, { type: "pointerup", x: 20, pointerId: 1 });
+	assert.deepEqual([moves, drops], [[20], 1]);
+});
+
+/** `touch-action: pan-y` lets a finger scroll, so a drag has to hold the page still itself. */
+test("the page can scroll until a long press has begun a drag, and not after", async () => {
+	const el = card();
+	enableTouchDrag(el, { onDrop: () => undefined });
+
+	pointer(el, { type: "pointerdown" });
+	assert.equal(pointer(el, { type: "touchmove" }).defaultPrevented, false);
+	await wait(LONG_PRESS_MS + 60);
+	assert.equal(pointer(el, { type: "touchmove" }).defaultPrevented, true);
+	pointer(document, { type: "pointerup" });
+	assert.equal(pointer(el, { type: "touchmove" }).defaultPrevented, false);
 });

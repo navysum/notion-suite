@@ -227,7 +227,7 @@ test("replacing a key also replaces a value written over several lines", () => {
 });
 
 test("every view type can be picked, and the new ones have slash commands", () => {
-	for (const type of ["feed", "map", "dashboard"] as const) {
+	for (const type of ["feed", "map", "dashboard", "form"] as const) {
 		assert.ok(VIEW_TYPES.includes(type));
 		assert.ok(
 			slashCommands().some((c) => c.action === "insert-view" && c.viewType === type),
@@ -247,7 +247,8 @@ test("editing a form panel leaves the dashboard's own block alone", async () => 
 	pressButton("Save");
 	await settle(5);
 	assert.deepEqual(leaked, []);
-	assert.equal(schema.views.find((v) => v.type === "form")?.name, "Report a bug");
+	assert.equal(schema.views.find((v) => v.type === "form")?.title, "Report a bug");
+	assert.match(panelEls()[0].textContent ?? "", /Report a bug/);
 });
 
 test("a widget changed from a fixed-date countdown to another kind can be saved", () => {
@@ -259,4 +260,52 @@ test("a widget changed from a fixed-date countdown to another kind can be saved"
 	(modal as unknown as { kind: string }).kind = "metric";
 	pressButton("Save");
 	assert.deepEqual(saved, { widget: "metric", label: "Exam", aggregate: "count_all" });
+});
+
+// --- what survives a redraw --------------------------------------------------
+
+/** Every edit anywhere in the vault redraws the dashboard. */
+test("typing in a form panel keeps the focus and the text when the dashboard redraws", () => {
+	const { container, ctx } = mount([{ type: "table" }, { type: "form" }]);
+	document.body.appendChild(container);
+	const answer = () => container.querySelector<HTMLInputElement>(".nfo-form input")!;
+	answer().focus();
+	type(answer(), "half");
+	ctx.refresh();
+	assert.ok(document.activeElement === answer(), "the answer lost the focus");
+	assert.equal(answer().value, "half");
+});
+
+test("the focus goes back to the panel that had it, not to the first like it", () => {
+	const { container, ctx, panelEls } = mount([{ type: "table" }, { type: "table" }]);
+	document.body.appendChild(container);
+	const edge = (panel: number) => panelEls()[panel].querySelector<HTMLElement>('[data-nfo-resize="status"]')!;
+	edge(1).focus();
+	ctx.refresh();
+	assert.ok(document.activeElement === edge(1), "the second panel lost the focus");
+	edge(0).focus();
+	ctx.refresh();
+	assert.ok(document.activeElement === edge(0), "the first panel lost the focus");
+	(document.activeElement as HTMLElement).blur();
+	ctx.refresh();
+	assert.ok(document.activeElement === document.body, "a redraw took the focus");
+});
+
+test("a group folded in a panel stays folded until its saved view changes", () => {
+	const { ctx, schema, panelEls } = mount([{ view: "Grouped" }]);
+	const grouped: ViewConfig = { id: "g", name: "Grouped", type: "table", databaseId: schema.id, groupBy: "status" };
+	schema.views.push(grouped);
+	ctx.refresh();
+	const drawn = () => all(panelEls()[0], "tbody .nfo-tr").length;
+	assert.equal(drawn(), 2);
+	click(panelEls()[0].querySelector(".nfo-group-bar"));
+	assert.equal(drawn(), 1);
+	ctx.refresh();
+	assert.equal(drawn(), 1, "the fold was lost");
+	assert.equal(grouped.collapsedGroups, undefined, "the fold leaked into the saved view");
+
+	schema.views[schema.views.length - 1] = { ...grouped, groupBy: undefined };
+	ctx.refresh();
+	assert.equal(all(panelEls()[0], ".nfo-group-bar").length, 0, "the panel ignored a change to its view");
+	assert.equal(drawn(), 2);
 });

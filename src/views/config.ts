@@ -112,15 +112,25 @@ function toStringArray(value: unknown): string[] {
 /**
  * Parse one entry of a filter list.
  *
- * An entry is either a rule in plain English, a parenthesised expression, or
- * a nested `{any: [...]}` / `{all: [...]}` object. Depth is capped so a
- * pathological block cannot recurse without end.
+ * An entry is either a rule in plain English, a parenthesised expression, a rule
+ * spelled out as `{property, operator, value}`, or a nested `{any: [...]}` /
+ * `{all: [...]}` object. Depth is capped so a pathological block cannot recurse
+ * without end.
  */
 function parseFilterNode(raw: unknown, depth: number): FilterNode | null {
 	if (depth > MAX_FILTER_DEPTH) return null;
 
 	if (raw && typeof raw === "object" && !Array.isArray(raw)) {
 		const obj = raw as Record<string, unknown>;
+		const operator = asKey(obj.operator) as FilterOperator;
+		if (Object.keys(OPERATOR_TEXT).includes(operator)) {
+			const property = asText(obj.property);
+			if (!property) return null;
+			const { value } = obj;
+			if (value === undefined || value === null) return { property, operator };
+			const plain = typeof value === "number" || typeof value === "boolean";
+			return { property, operator, value: plain ? value : asText(value) };
+		}
 		const any = obj.any ?? obj.or;
 		const all = obj.all ?? obj.and;
 		const source = any ?? all;
@@ -293,11 +303,12 @@ function parseColorRules(raw: unknown): ColorRule[] | undefined {
 	const rules: ColorRule[] = [];
 	for (const entry of raw as unknown[]) {
 		const match = asText(entry).trim().match(COLOR_RULE);
-		if (!match) continue;
-		const color = match[1].toLowerCase() as OptionColor;
-		const filter = parseFilterLines(match[3]);
+		const [name, property, filter] = isMap(entry)
+			? [asKey(entry.color), asText(entry.property), parseFilters(entry.when)]
+			: [match?.[1].toLowerCase(), match?.[2], match ? parseFilterLines(match[3]) : undefined];
+		const color = name as OptionColor;
 		if (!OPTION_COLORS.includes(color) || !filter) continue;
-		rules.push(match[2] ? { color, property: match[2], filter } : { color, filter });
+		rules.push(property ? { color, property, filter } : { color, filter });
 	}
 	return rules.length > 0 ? rules : undefined;
 }
@@ -307,17 +318,27 @@ export function conditionText(filter: FilterGroup): string {
 	return filterToText(filter).split("\n").join(" and ");
 }
 
+/** A filter spelled out in full, which no name or value can change the meaning of. */
+function spelledOut(node: FilterNode): Record<string, unknown> {
+	if (!isFilterGroup(node)) return { ...node };
+	return { [node.conjunction === "or" ? "any" : "all"]: node.rules.map(spelledOut) };
+}
+
 /**
  * The value of a block's `colors:` key. Kept on one line because a single key is
  * rewritten in place, and quoted so a comma or `#` in a condition survives YAML.
+ *
+ * A rule is a sentence where that reads back as the same rule. A property called
+ * "When", or a value holding "and", would not, so such a rule is spelled out.
  */
 export function colorRulesValue(rules: ColorRule[]): string {
-	const lines = rules.map((rule) =>
-		JSON.stringify(
-			[rule.color, rule.property, "when", conditionText(rule.filter)].filter(Boolean).join(" ")
-		)
-	);
-	return `[${lines.join(", ")}]`;
+	const entries = rules.map(({ color, property, filter }) => {
+		const text = [color, property, "when", conditionText(filter)].filter(Boolean).join(" ");
+		const [read] = parseColorRules([text]) ?? [];
+		const same = JSON.stringify([read?.property, read?.filter]) === JSON.stringify([property, filter]);
+		return JSON.stringify(same ? text : { color, property, when: spelledOut(filter) });
+	});
+	return `[${entries.join(", ")}]`;
 }
 
 /** `true`/`false` or their YAML-ish spellings; anything else leaves the view alone. */

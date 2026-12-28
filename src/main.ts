@@ -185,6 +185,7 @@ export default class NotionForObsidian extends Plugin {
 				sidePeek: this.settings.sidePeek,
 				component: child,
 				map: this.mapAccess(),
+				allowRemote: this.settings.allowRemoteCovers,
 				refresh: () => child.rerender(),
 				requestEdit: () => {
 					new InsertViewModal(

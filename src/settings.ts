@@ -24,7 +24,7 @@ export interface NotionSettings {
 	showBanners: boolean;
 	/** Show a row's properties at the top of its own note. */
 	showPropertyPanel: boolean;
-	/** Allow a cover set to an http(s) URL to be fetched. Off by default. */
+	/** Allow covers, and pictures in feed posts, to be fetched from the web. Off by default. */
 	allowRemoteCovers: boolean;
 	bannerHeight: number;
 	compactRows: boolean;
@@ -100,6 +100,8 @@ export class NotionSettingTab extends PluginSettingTab {
 			const answer = await Notification.requestPermission();
 			if (answer !== "granted") new Notice("System notifications are not allowed for this app.");
 		}
+		// Open views have to drop, or fetch, what they show.
+		if (key === "allowRemoteCovers") this.plugin.store.invalidate();
 		// Some of these settings are expressed as body classes, not behaviour.
 		this.plugin.applyBodyClasses();
 	}
@@ -151,10 +153,11 @@ export class NotionSettingTab extends PluginSettingTab {
 					{
 						name: "Load covers from the web",
 						desc:
-							"A cover set to an http(s) address is fetched from that server, which tells " +
-							"it your IP address and when you opened the note. Off by default, and apart " +
-							"from map pictures, which are agreed to separately, everything stays on " +
-							"your machine. Covers stored in your vault always work.",
+							"Fetch page covers, board and gallery covers, and the pictures in feed posts " +
+							"from the web when that is where they are. Each server then learns your IP " +
+							"address and when you looked. Off by default: such covers are left out, and " +
+							"feed posts show links instead. Pictures stored in your vault always work. " +
+							"Map pictures are agreed to separately.",
 						aliases: ["remote", "network", "internet", "url", "privacy", "image"],
 						control: { type: "toggle", key: "allowRemoteCovers", defaultValue: false },
 					},
@@ -218,7 +221,7 @@ export class NotionSettingTab extends PluginSettingTab {
 							validate: (value) =>
 								tileHost(value)
 									? undefined
-									: "Enter an https address containing {z}, {x} and {y}.",
+									: "Enter an https address with {z}, {x} and {y} after the server's name.",
 						},
 					},
 					{

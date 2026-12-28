@@ -462,13 +462,13 @@ function renderCard(
 	enableTouchDrag(card, {
 		onMove: (over) => {
 			const list = closestMatch(over, ".nfo-board-cards");
-			for (const el of Array.from(document.querySelectorAll(".nfo-drop-active"))) {
+			for (const el of Array.from(card.ownerDocument.querySelectorAll(".nfo-drop-active"))) {
 				el.removeClass("nfo-drop-active");
 			}
 			list?.addClass("nfo-drop-active");
 		},
 		onEnd: () => {
-			for (const el of Array.from(document.querySelectorAll(".nfo-drop-active"))) {
+			for (const el of Array.from(card.ownerDocument.querySelectorAll(".nfo-drop-active"))) {
 				el.removeClass("nfo-drop-active");
 			}
 		},
@@ -585,7 +585,7 @@ export function coverUrl(ctx: ViewContext, row: DatabaseRow, propertyId: string)
 	const first = Array.isArray(raw) ? (raw as unknown[])[0] : raw;
 	const text = asText(first);
 	if (!text) return null;
-	if (/^https?:\/\//.test(text)) return text;
+	if (/^https?:\/\//.test(text)) return ctx.allowRemote ? text : null;
 
 	// Otherwise treat it as a vault path or wikilink to an attachment.
 	const linkText = text.replace(/^!?\[\[|\]\]$/g, "");

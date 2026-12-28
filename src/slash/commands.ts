@@ -312,7 +312,7 @@ export function slashCommands(): SlashCommand[] {
 		{
 			id: "database-view",
 			title: "Database — view",
-			description: "Embed a table, board, gallery, list, calendar, timeline, feed, map or dashboard.",
+			description: "Embed a table, board, gallery, list, calendar, timeline, feed, map, dashboard or form.",
 			icon: "layout",
 			group: "Databases",
 			aliases: ["view", "board", "kanban", "gallery", "calendar", "linked"],
@@ -347,6 +347,16 @@ export function slashCommands(): SlashCommand[] {
 			aliases: ["dashboard", "overview"],
 			action: "insert-view",
 			viewType: "dashboard",
+		},
+		{
+			id: "database-form",
+			title: "Database — form",
+			description: "Questions that add a row to a database.",
+			icon: "clipboard-list",
+			group: "Databases",
+			aliases: ["form", "questions", "survey"],
+			action: "insert-view",
+			viewType: "form",
 		},
 		{
 			id: "database-row",

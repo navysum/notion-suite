@@ -19,7 +19,7 @@ export class SaveViewModal extends Modal {
 		private onSave: (name: string) => void
 	) {
 		super(app);
-		this.name = view.name || suggestName(view);
+		this.name = view.name || view.title || suggestName(view);
 	}
 
 	onOpen(): void {

@@ -3,7 +3,7 @@
 All notable changes to this plugin are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.10.0
 
 ### Added
 
@@ -36,7 +36,6 @@ This project follows [Semantic Versioning](https://semver.org/).
 - CSV export writes numbers in full rather than as displayed, so an exported file
   can be imported again without losing anything. Dates are written as the note holds
   them, with their time of day.
-
 - "Set up an example database and page" no longer makes a second Tasks database, or
   uses a folder that is already there.
 
@@ -53,6 +52,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 - A title or database name such as `Bugs: new` no longer breaks the block it is saved in.
 - A row made with no values no longer starts with a stray `{}`.
 - A URL cell holding a `javascript:` or `data:` address is shown as text, not a link.
+- **Boards and galleries loaded covers from the web without asking.** The setting
+  "Load covers from the web", which is off by default, only applied to page covers.
+  It now decides for card covers too, so covers with a web address disappear from
+  boards and galleries until you turn it on, under Editing in the settings. Covers
+  stored in your vault are not affected.
+- On a database's own page, the tabs did nothing once the view had been switched from
+  the toolbar, or when the page was opened on a saved view.
+- Saving a view after switching it, say from table to board, saved the old kind.
+- The buttons above a view can be reached and pressed from the keyboard.
 
 ## 1.9.0
 

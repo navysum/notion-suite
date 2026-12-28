@@ -23,7 +23,7 @@ import { Notice } from "obsidian";
 import { DatabaseStore } from "../src/db/store";
 import { runWrite } from "../src/views/context";
 import { asText } from "../src/utils/text";
-import { DatabaseSchema } from "../src/types";
+import { DatabaseRow, DatabaseSchema } from "../src/types";
 
 /* ----------------------------------------- which database a note belongs to */
 
@@ -211,6 +211,8 @@ test("a name with a forbidden character in it keeps the rest", async () => {
 /* --------------------------------------------------- covers and the network */
 
 import { coverSource } from "../src/ui/pageBanner";
+import { coverUrl } from "../src/views/board";
+import { ViewContext } from "../src/views/context";
 
 /**
  * The README promises nothing leaves the machine. A cover set to an http(s)
@@ -274,4 +276,18 @@ test("a database that goes away does say so", () => {
 	renderPageChrome(container, { name: "Saving Goals" });
 	renderPageChrome(container, null);
 	assert.ok(container.querySelector(".nfo-page-missing"));
+});
+
+/* --------------------------------------------- covers on boards and galleries */
+
+/** The setting said "off by default" while these loaded all the same, up to 1.9.0. */
+test("a card's cover from the web waits for the same setting", () => {
+	const row = (cover: unknown) =>
+		({ path: "Books/A.md", name: "A", values: { cover }, ctime: 0, mtime: 0 }) as DatabaseRow;
+	const ctx = (allowRemote?: boolean) => ({ app: vaultApp, allowRemote }) as unknown as ViewContext;
+	const remote = "https://example.com/a.png";
+	assert.equal(coverUrl(ctx(), row(remote), "cover"), null);
+	assert.equal(coverUrl(ctx(false), row([remote]), "cover"), null);
+	assert.equal(coverUrl(ctx(true), row(remote), "cover"), remote);
+	assert.equal(coverUrl(ctx(false), row("[[Sunset]]"), "cover"), "app://local/Images/Sunset.png");
 });

@@ -31,8 +31,7 @@ export function coverSource(
 	const text = value.trim();
 	if (!text) return null;
 	// Fetching a cover from the web hands that server the reader's IP address
-	// and the moment they opened the note. Everything else this plugin does
-	// stays on the machine, so this asks first rather than assuming.
+	// and the moment they opened the note, so this asks first rather than assuming.
 	if (/^https?:\/\//.test(text)) return allowRemote ? text : null;
 
 	const linkText = linkTarget(text);

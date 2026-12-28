@@ -7,8 +7,9 @@ import { SurfaceState } from "./viewState";
  * Keep a setting chosen inside a view.
  *
  * A code block writes it back into its own text. Anywhere else it goes on the
- * database's saved view, which is created the first time there is something to
- * keep.
+ * view stored with the database, which is created the first time there is
+ * something to keep. One made for a page has no name, and that is what keeps it
+ * out of every list of saved views.
  */
 export function saveViewSetting(
 	ctx: ViewContext,
@@ -32,8 +33,7 @@ export function saveViewSetting(
 				schema.views[at] = { ...schema.views[at], ...patch };
 				return;
 			}
-			const type = view.type.charAt(0).toUpperCase() + view.type.slice(1);
-			schema.views.push({ ...view, databaseId: schema.id, name: view.name || type });
+			schema.views.push({ ...view, databaseId: schema.id });
 		})
 	);
 }
