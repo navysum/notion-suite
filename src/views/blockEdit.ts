@@ -1,4 +1,5 @@
 import { App, MarkdownPostProcessorContext, Notice, TFile, setIcon } from "obsidian";
+import { pressable } from "../utils/dom";
 
 /**
  * Editing a rendered code block in place.
@@ -142,6 +143,7 @@ export function addEditButton(
 	setIcon(button.createSpan(), "settings-2");
 	button.createSpan({ text: label });
 	button.setAttribute("aria-label", label);
+	pressable(button);
 	button.addEventListener("click", (evt) => {
 		evt.stopPropagation();
 		onClick();

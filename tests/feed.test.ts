@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { all, click, host, installDom, settle, texts } from "./dom";
-import { Component, markdownHook, markdownRenders } from "./obsidian-stub";
+import { clickMenuItem, Component, markdownHook, markdownRenders } from "./obsidian-stub";
 
 installDom();
 
@@ -197,4 +197,19 @@ test("a Windows line ending does not hide a feed block from the check", async ()
 	mount({}, [row("one", day(1))], { "Journal/one.md": body });
 	await settle(20);
 	assert.doesNotMatch(markdownRenders[0].markdown, /```notion-db/);
+});
+
+test("exporting a feed writes the rows it shows", async () => {
+	const rows = [row("old", day(1)), row("new", day(3)), row("mid", day(2))];
+	const { container, ctx } = mount({ pageSize: 2 }, rows);
+	let exported: string[] = [];
+	(ctx.store as unknown as Record<string, unknown>).writeCsv = (_s: unknown, out: DatabaseRow[]) => {
+		exported = out.map((each) => each.name);
+		return Promise.resolve("x.csv");
+	};
+	click(container.querySelector('[aria-label="More"]'));
+	clickMenuItem("Export to CSV");
+	await settle(10);
+	assert.deepEqual(exported, titles(container));
+	assert.deepEqual(exported, ["new", "mid"]);
 });

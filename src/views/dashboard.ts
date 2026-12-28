@@ -13,7 +13,7 @@ import { InsertChartModal } from "../ui/modals";
 import { WidgetPanelModal } from "../ui/widgetPanelModal";
 import { renderDatabaseView } from "./renderer";
 import { saveViewSetting } from "./viewSetting";
-import { SurfaceState, surfaceState } from "./viewState";
+import { PanelHost, SurfaceState, surfaceState } from "./viewState";
 
 type Content = Omit<DashboardPanel, "width">;
 
@@ -50,10 +50,10 @@ export function renderDashboard(
 	// A view panel keeps its search box and month on its own element, so that
 	// element has to outlive the redraw.
 	const previous = state.panelHosts;
-	const hosts = new Map<string, HTMLElement>();
+	const hosts = new Map<string, PanelHost>();
 	state.panelHosts = hosts;
 	state.cleanup = () => {
-		for (const host of hosts.values()) {
+		for (const { host } of hosts.values()) {
 			const inner = surfaceState(host);
 			inner.cleanup?.();
 			inner.cleanup = undefined;
@@ -101,10 +101,10 @@ export function renderDashboard(
 		const body = box.createDiv({ cls: "nfo-dash-body" });
 		let key = JSON.stringify(content);
 		while (hosts.has(key)) key += "+";
-		const host = previous?.get(key) ?? body.createDiv();
-		body.appendChild(host);
-		hosts.set(key, host);
-		renderPanel(host, ctx, content);
+		const kept = previous?.get(key) ?? { host: body.createDiv() };
+		body.appendChild(kept.host);
+		hosts.set(key, kept);
+		renderPanel(kept, ctx, content);
 	});
 }
 
@@ -125,7 +125,8 @@ function chartConfig(ctx: ViewContext, chart: Record<string, unknown>) {
 	return parseChartBlock(JSON.stringify({ database: ctx.schema.name, ...chart }));
 }
 
-function renderPanel(host: HTMLElement, ctx: ViewContext, content: Content): void {
+function renderPanel(panel: PanelHost, ctx: ViewContext, content: Content): void {
+	const { host } = panel;
 	if (content.chart) {
 		host.empty();
 		const { config, error } = chartConfig(ctx, content.chart);
@@ -149,8 +150,8 @@ function renderPanel(host: HTMLElement, ctx: ViewContext, content: Content): voi
 		return;
 	}
 
-	const view = panelView(ctx, content);
-	if (!view) {
+	const stored = panelView(ctx, content);
+	if (!stored) {
 		problem(
 			host,
 			content.view === undefined
@@ -159,6 +160,12 @@ function renderPanel(host: HTMLElement, ctx: ViewContext, content: Content): voi
 		);
 		return;
 	}
+	const source = JSON.stringify(stored);
+	if (!panel.view || panel.source !== source) {
+		panel.view = { ...stored };
+		panel.source = source;
+	}
+	const view = panel.view;
 	const inner: ViewContext = {
 		...ctx,
 		embedded: true,
@@ -175,15 +182,18 @@ function panelView(ctx: ViewContext, content: Content): ViewConfig | null {
 	const views = ctx.schema.views;
 	if (content.view !== undefined) {
 		const wanted = content.view.toLowerCase();
-		const saved =
-			views.find((v) => v.name.toLowerCase() === wanted) ?? views.find((v) => v.id === content.view);
-		return saved ? { ...saved } : null;
+		return (
+			views.find((v) => v.name && v.name.toLowerCase() === wanted) ??
+			views.find((v) => v.id === content.view) ??
+			null
+		);
 	}
 	if (!content.type) return null;
 	// Settings chosen inside the panel are saved under the same id a page uses.
 	const id = `page-${ctx.schema.id}-${content.type}`;
-	const saved = views.find((v) => v.id === id);
-	return saved ? { ...saved } : { id, name: "", type: content.type, databaseId: ctx.schema.id };
+	return (
+		views.find((v) => v.id === id) ?? { id, name: "", type: content.type, databaseId: ctx.schema.id }
+	);
 }
 
 function editChart(

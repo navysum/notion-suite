@@ -1,4 +1,4 @@
-import { ViewType } from "../types";
+import { ViewConfig, ViewType } from "../types";
 import type { Camera } from "../utils/geo";
 
 /**
@@ -64,12 +64,22 @@ export interface SurfaceState {
 	focusBar?: string;
 	/** Where a map has been moved to. Unset while it is fitting its pins. */
 	camera?: Camera;
-	/** A dashboard's panel elements, kept so their own state survives a redraw. */
-	panelHosts?: Map<string, HTMLElement>;
+	/** A dashboard's panels, kept so their own state survives a redraw. */
+	panelHosts?: Map<string, PanelHost>;
+	/** What had the focus in a panel when its dashboard redrew. */
+	focused?: Element;
 	/** Feed posts the user has asked to see in full, by path. */
 	expanded: Set<string>;
 	/** What has been typed into a form and not yet sent. */
 	form?: FormDraft;
+}
+
+export interface PanelHost {
+	host: HTMLElement;
+	/** The view it shows, with whatever has been folded, sorted or totalled in it. */
+	view?: ViewConfig;
+	/** The stored view that was copied from, to notice when that changes. */
+	source?: string;
 }
 
 export interface FormDraft {

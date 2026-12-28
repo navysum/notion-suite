@@ -1,7 +1,7 @@
 import { App, Component, Menu, Notice } from "obsidian";
 import type { MapAccess } from "./map";
 import { DatabaseStore } from "../db/store";
-import { DatabaseSchema } from "../types";
+import { DatabaseSchema, ViewType } from "../types";
 import { SaveTemplateModal } from "../ui/templateModal";
 import { descendantsOf } from "../db/tree";
 import { choose } from "../ui/confirmModal";
@@ -17,6 +17,8 @@ export interface ViewContext {
 	requestEdit?: () => void;
 	/** Persist a single setting back into the block's source. */
 	persistKey?: (key: string, value: string) => void;
+	/** Show another view type. Set where the surface, not a block, decides the type. */
+	switchType?: (type: ViewType) => void;
 	/** Persist several settings in one write to the block. */
 	persistKeys?: (entries: [string, string][]) => void;
 	/** Set while filling in a form: a picked value goes here, not into a note. */

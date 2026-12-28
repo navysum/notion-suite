@@ -17,6 +17,7 @@ import { renderDashboard } from "./dashboard";
 import { renderForm } from "./form";
 import { CsvImportModal } from "../ui/csvImportModal";
 import { formatValue } from "../db/value";
+import { pressable } from "../utils/dom";
 import { PropertyModal } from "../ui/propertyModal";
 import { addEditButton } from "./blockEdit";
 import { SurfaceState, surfaceState } from "./viewState";
@@ -43,16 +44,23 @@ export function renderDatabaseView(
 	ctx: ViewContext,
 	view: ViewConfig
 ): void {
-	// Saving a column width redraws the view; a keyboard user stays on the edge they had.
-	const active = container.ownerDocument.activeElement;
-	const resizing = container.contains(active) ? active?.getAttribute("data-nfo-resize") : null;
-	// A form is redrawn under the reader's hands; note which answer had them.
-	const focused = container.contains(active) ? (active?.getAttribute("data-form-key") ?? null) : null;
-
 	// `container` is the surface's stable host: the renderer empties it but never
 	// replaces it. Everything below reads the state off `ctx`, so no sub-renderer
 	// has an element to key state on. See viewState.ts.
 	const state = surfaceState(container);
+
+	// A dashboard's panel is taken out of the page before it redraws itself, so
+	// what had the focus in it is handed on.
+	const held = state.focused ?? container.ownerDocument.activeElement;
+	state.focused = undefined;
+	const panel = [...(state.panelHosts?.values() ?? [])].find(({ host }) => host.contains(held));
+	if (panel) surfaceState(panel.host).focused = held ?? undefined;
+	const active = !panel && container.contains(held) ? held : null;
+	// Saving a column width redraws the view; a keyboard user stays on the edge they had.
+	const resizing = active?.getAttribute("data-nfo-resize");
+	// A form is redrawn under the reader's hands; note which answer had them.
+	const focused = active?.getAttribute("data-form-key") ?? null;
+
 	state.cleanup?.();
 	state.cleanup = undefined;
 	container.empty();
@@ -78,17 +86,7 @@ export function renderDatabaseView(
 	};
 
 	const properties = visibleProperties(ctx, view);
-	// An unsorted feed reads newest first, so it must be ordered before the
-	// view's limit cuts it, not after.
-	const feedOrder = activeType === "feed" && !view.sorts?.length;
-	let rows = queryRows(
-		ctx.schema,
-		ctx.store.rows(ctx.schema),
-		view.filter,
-		view.sorts,
-		feedOrder ? undefined : view.pageSize
-	);
-	if (feedOrder) rows = newestFirst(ctx, view, rows).slice(0, view.pageSize || undefined);
+	let rows = viewRows(ctx, view, activeType);
 	if (state.search) rows = searchRows(rows, properties, state.search);
 
 	renderToolbar(container, ctx, view, activeType, state, rows.length);
@@ -182,6 +180,20 @@ function renderMore(
 	});
 }
 
+/** The rows a view holds: its filter, its order, then its limit. */
+function viewRows(ctx: ViewContext, view: ViewConfig, type: ViewType): DatabaseRow[] {
+	// An unsorted feed reads newest first, so it must be ordered before the
+	// view's limit cuts it, not after.
+	const feedOrder = type === "feed" && !view.sorts?.length;
+	const rows = queryRows(
+		ctx.schema,
+		ctx.store.rows(ctx.schema),
+		view.filter,
+		view.sorts,
+		feedOrder ? undefined : view.pageSize
+	);
+	return feedOrder ? newestFirst(ctx, view, rows).slice(0, view.pageSize || undefined) : rows;
+}
 
 /**
  * Write the rows this view is showing to a CSV beside the note.
@@ -191,15 +203,9 @@ function renderMore(
  * and the sidebar's whole-database export is a click away for when that is what
  * you want.
  */
-async function exportView(ctx: ViewContext, view: ViewConfig): Promise<void> {
+async function exportView(ctx: ViewContext, view: ViewConfig, type: ViewType): Promise<void> {
 	const properties = visibleProperties(ctx, view);
-	const rows = queryRows(
-		ctx.schema,
-		ctx.store.rows(ctx.schema),
-		view.filter,
-		view.sorts,
-		view.pageSize
-	);
+	const rows = viewRows(ctx, view, type);
 	const path = await ctx.store.writeCsv(ctx.schema, rows, properties, ctx.sourcePath);
 	new Notice(`Exported ${rows.length} ${rows.length === 1 ? "row" : "rows"} to ${path}`);
 }
@@ -271,6 +277,10 @@ function renderToolbar(
 					.setIcon(viewIcon(type))
 					.setChecked(type === activeType)
 					.onClick(() => {
+						if (ctx.switchType) {
+							ctx.switchType(type);
+							return;
+						}
 						// Switching sticks: write it back to the block, as Notion does.
 						// Without a writable block it degrades to a session preview.
 						state.viewType = type;
@@ -292,12 +302,13 @@ function renderToolbar(
 				.setTitle("Save this view…")
 				.setIcon("bookmark")
 				.onClick(() => {
-					new SaveViewModal(ctx.app, ctx.schema, view, (name) => {
+					const shown: ViewConfig = { ...view, type: activeType };
+					new SaveViewModal(ctx.app, ctx.schema, shown, (name) => {
 						runWrite(
 							ctx,
 							"save that view",
 							ctx.store.updateDatabase(ctx.schema.id, (schema) => {
-								const saved: ViewConfig = { ...view, id: makeId("view"), name };
+								const saved: ViewConfig = { ...shown, id: makeId("view"), name };
 								schema.views = [...schema.views.filter((v) => v.name !== name), saved];
 							})
 						);
@@ -309,7 +320,7 @@ function renderToolbar(
 				.setTitle("Export to CSV")
 				.setIcon("download")
 				.onClick(() => {
-					runDetached("export that view", () => exportView(ctx, view));
+					runDetached("export that view", () => exportView(ctx, view, activeType));
 				})
 		);
 		addViewOptions(menu, ctx, view, activeType);
@@ -369,6 +380,8 @@ function renderToolbar(
 		menu.showAtMouseEvent(evt);
 	});
 
+	for (const button of [switcher, moreBtn, propsBtn]) pressable(button);
+
 	// A panel takes these from its dashboard, which has no rows of its own.
 	if (ctx.embedded) for (const el of [identity, switcher, moreBtn, propsBtn]) el.remove();
 	if (activeType === "dashboard") {
@@ -409,6 +422,7 @@ function renderToolbar(
 	const newBtn = actions.createDiv({ cls: "nfo-toolbar-btn nfo-toolbar-primary" });
 	setIcon(newBtn.createSpan(), "plus");
 	newBtn.createSpan({ text: "New" });
+	pressable(newBtn);
 	newBtn.addEventListener("click", () => void createInlineRow(ctx, view));
 }
 

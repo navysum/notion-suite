@@ -146,6 +146,9 @@ body.nfo-no-view-names .nfo-toolbar-actions { margin-left: auto; }
 
 .nfo-toolbar-btn:hover { background: var(--nfo-hover); color: var(--text-normal); }
 
+.nfo-toolbar-btn:focus-visible,
+.nfo-block-edit:focus-visible { box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
+
 .nfo-toolbar-btn .nfo-glyph,
 .nfo-toolbar-btn svg { width: 15px; height: 15px; }
 

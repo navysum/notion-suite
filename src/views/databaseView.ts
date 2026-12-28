@@ -153,6 +153,8 @@ export class DatabaseItemView extends ItemView {
 			this.bare.set(pageId, view);
 		}
 
+		// The tab decides the type, for a saved view as much as for a bare one.
+		surfaceState(body).viewType = this.viewType;
 		const ctx: ViewContext = {
 			app: this.app,
 			store: this.plugin.store,
@@ -165,8 +167,16 @@ export class DatabaseItemView extends ItemView {
 			// A full-page database has no block to write settings back into, so
 			// view changes are held for the session rather than persisted.
 			persistKey: undefined,
+			switchType: (type) => this.show(type),
 		};
 		renderDatabaseView(body, ctx, view);
+	}
+
+	private show(type: ViewType): void {
+		this.viewType = type;
+		// Record it so reopening the tab returns to the same view.
+		this.app.workspace.requestSaveLayout();
+		this.render();
 	}
 
 	private renderHeader(header: HTMLElement, schema: DatabaseSchema): void {
@@ -184,12 +194,7 @@ export class DatabaseItemView extends ItemView {
 			if (type === this.viewType) tab.addClass("is-active");
 			setIcon(tab.createSpan(), viewIcon(type));
 			tab.createSpan({ text: type.charAt(0).toUpperCase() + type.slice(1) });
-			tab.addEventListener("click", () => {
-				this.viewType = type;
-				// Record it so reopening the tab returns to the same view.
-				this.app.workspace.requestSaveLayout();
-				this.render();
-			});
+			tab.addEventListener("click", () => this.show(type));
 		}
 
 		const folder = header.createDiv({ cls: "nfo-page-folder" });
