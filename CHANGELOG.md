@@ -64,6 +64,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **A formula could not start with a closing bracket in text.** `length(")")` and
   `concat(")", "x")` gave an empty cell.
 
+- **A formula could be made slow with operators on very long text.** Joining or
+  comparing text of 100,000 characters over and over, or comparing it in a `switch`,
+  now counts towards the limit on data one formula may handle, so such a formula shows
+  an empty cell instead of stalling the page. A text longer than 64 characters is no
+  longer tried as a number.
+
 ## 1.10.1
 
 ### Fixed

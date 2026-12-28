@@ -47,6 +47,10 @@ export const MAX_FORMULA_TEXT = 100000;
  * most of a second, and a median over two hundred copies of one list takes two.
  */
 export const MAX_FORMULA_WORK = 2000000;
+
+/** The longest text read as a number. */
+const MAX_NUMBER_TEXT = 64;
+
 /** Decimals a formula's answer keeps, unless it was told to keep more with round(x, places). */
 const DEFAULT_PLACES = 4;
 
@@ -399,6 +403,8 @@ function toNumeric(value: Value): number {
 
 /** Lenient string->number used by `toNumber()` and by numeric coercion. */
 function parseNumberText(text: string): number | null {
+	// No number is written in more than this; a long text is not worth scanning.
+	if (text.length > MAX_NUMBER_TEXT) return null;
 	const trimmed = text.trim();
 	if (!trimmed) return null;
 	const cleaned = trimmed.replace(/[,$%\s]/g, "");
@@ -971,8 +977,9 @@ function evaluate(node: Node, context: Context): Value {
 			return evaluate(node.body, context);
 		}
 		case "unary": {
-			if (node.op === "!") return !toBoolean(evaluate(node.operand, context));
-			return -toNumeric(evaluate(node.operand, context));
+			const operand = evaluate(node.operand, context);
+			spend(context, weight(operand));
+			return node.op === "!" ? !toBoolean(operand) : -toNumeric(operand);
 		}
 		case "binary": {
 			// `and`/`or` short-circuit, so the unused side is never evaluated
@@ -983,7 +990,12 @@ function evaluate(node: Node, context: Context): Value {
 			if (node.op === "or" || node.op === "||") {
 				return toBoolean(evaluate(node.left, context)) ? true : toBoolean(evaluate(node.right, context));
 			}
-			return applyBinary(node.op, evaluate(node.left, context), evaluate(node.right, context));
+			const left = evaluate(node.left, context);
+			const right = evaluate(node.right, context);
+			spend(context, weight(left) + weight(right));
+			const result = applyBinary(node.op, left, right);
+			spend(context, weight(result));
+			return result;
 		}
 		case "call": {
 			const name = node.name.toLowerCase();
@@ -1016,7 +1028,9 @@ function evaluate(node: Node, context: Context): Value {
 				if (args.length < 3) fail("switch() needs a value, a case and a result");
 				const value = evaluate(args[0], context);
 				for (let i = 1; i + 1 < args.length; i += 2) {
-					if (valuesEqual(value, evaluate(args[i], context))) return evaluate(args[i + 1], context);
+					const wanted = evaluate(args[i], context);
+					spend(context, weight(value) + weight(wanted));
+					if (valuesEqual(value, wanted)) return evaluate(args[i + 1], context);
 				}
 				return args.length % 2 === 0 ? evaluate(args[args.length - 1], context) : null;
 			}

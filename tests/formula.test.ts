@@ -807,3 +807,24 @@ test("a formula that handles a great deal of data in total is refused, not run",
 	assert.equal(f('let l = split(repeat("ba9", 33333), ""); length(sort(l)) + length(sort(l)) + length(reverse(l))'), 299997, "a few of them are fine");
 	assert.equal(f('let l = split(repeat("1", 100000), ""); sum(l, l)'), 200000, "two lists of 100,000 are fine");
 });
+
+test("operators and switch are charged for large text, and a long text is not a number", () => {
+	const t = 'let t = repeat("9", 100000); ';
+	const chain = (n: number, part: string, join: string) => Array(n).fill(part).join(join);
+	for (const attack of [
+		`${t}length(t${' + ""'.repeat(380)})`,
+		`${t}${chain(150, "(t < t)", " or ")}`,
+		`${t}${chain(150, "(t != t)", " or ")}`,
+		`${t}${chain(150, "(t >= t)", " and ")}`,
+		`${t}${chain(80, 'switch(t, "a", 1, 2)', " + ")}`,
+		`${t}${chain(200, "-length(t)", " + ")}`,
+	]) {
+		const started = Date.now();
+		assert.equal(f(attack), null, attack.slice(0, 60));
+		assert.ok(Date.now() - started < 1000, `refused quickly: ${attack.slice(0, 60)}`);
+	}
+	assert.equal(f('let t = repeat("9", 100) + "x"; length(t + t + t)'), 303, "ordinary text is not charged out of reach");
+	assert.equal(f('"a" < "b" and "10" > "9" and "x" == "x"'), true);
+	assert.equal(f(`"${"1".repeat(64)}" * 0`), 0, "64 characters can still be a number");
+	assert.equal(f(`"${"1".repeat(65)}" * 0`), null, "65 cannot");
+});
