@@ -9,6 +9,7 @@ import {
 	TFile,
 	setIcon,
 } from "obsidian";
+import { showsEntry } from "./entries";
 import { writableKey } from "./propertyId";
 import { autoColor, pill } from "../utils/dom";
 import { runDetached } from "../utils/async";
@@ -111,8 +112,7 @@ export class BasesBoardView extends BasesView {
 				list.removeClass("nfo-drop-active");
 				const path = evt.dataTransfer?.getData("text/nfo-row");
 				// A card from another pane is not this Base's to write a column into.
-				const own = (this.data?.groupedData ?? []).some((g) => g.entries.some((e) => e.file.path === path));
-				if (!path || !own) return;
+				if (!path || !showsEntry(this.data?.groupedData ?? [], path)) return;
 				// The label is the value: a column headed "Doing" holds the rows
 				// whose property reads Doing, so dropping there means that.
 				this.move(path, key, label || null);

@@ -320,7 +320,7 @@ the server (Nominatim, at OpenStreetMap, unless you change the address under
 it, along with your IP address. Nothing is sent until you press **Search** there, and
 it is asked again for a new server. Agreeing to the pictures does not agree to this, nor
 the other way round. *Place search* in the same settings turns it off again. Only the
-words you typed are sent: never your rows, their places or the map you were looking at. If the server you agreed to answers by sending the request on to another address, the request may follow it, so choose a server you trust.
+words you typed are sent: never your rows, their places or the map you were looking at. If the server you agreed to answers by sending the request on to another address, Obsidian follows it (checked in Obsidian 1.16.2), so what you typed would reach that address too. Choose a server you trust.
 
 ### Widths, wrapping, freezing and colour
 

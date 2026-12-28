@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { showsEntry } from "../src/bases/entries";
 import { parsePropertyId, writableKey } from "../src/bases/propertyId";
 
 test("a frontmatter property parses to its key", () => {
@@ -39,4 +40,11 @@ test("anything malformed is refused rather than guessed at", () => {
 		assert.equal(parsePropertyId(bad), null, `"${bad}" parsed as a property`);
 		assert.equal(writableKey(bad), null, `"${bad}" was treated as writable`);
 	}
+});
+
+test("a card dropped on a Bases board counts only if the board shows it", () => {
+	const groups = [{ entries: [{ file: { path: "A/one.md" } }] }, { entries: [] }, { entries: [{ file: { path: "A/two.md" } }] }];
+	assert.equal(showsEntry(groups, "A/two.md"), true);
+	assert.equal(showsEntry(groups, "B/elsewhere.md"), false, "a card from another pane");
+	assert.equal(showsEntry([], "A/one.md"), false);
 });
