@@ -689,7 +689,8 @@ async function editBlock(
 	text: string,
 	from: number,
 	to: number,
-	change: (body: string) => string | null = (body) => setBlockKey(body, "view", "list")
+	change: (body: string) => string | null = (body) => setBlockKey(body, "view", "list"),
+	seen = text
 ) {
 	const file = Object.assign(new TFile(), { path: "N.md" });
 	let after = text;
@@ -699,7 +700,7 @@ async function editBlock(
 			process: async (_file: TFile, work: (data: string) => string) => void (after = work(text)),
 		},
 	};
-	const ctx = { sourcePath: "N.md", getSectionInfo: () => ({ text, lineStart: from, lineEnd: to }) };
+	const ctx = { sourcePath: "N.md", getSectionInfo: () => ({ text: seen, lineStart: from, lineEnd: to }) };
 	notices.length = 0;
 	const ok = await updateBlockBody(app as never, ctx as never, host(), "notion-db", change);
 	return { ok, after, said: notices.join() };
@@ -725,8 +726,6 @@ test("lines that are not this block are left alone, and the user is told", async
 	const block = "```notion-db\ndatabase: T\nview: board\n```";
 	for (const [text, from, to] of [
 		[`one\n${block}\ntwo`, 0, 3],
-		[`one\n${block}\ntwo`, 1, 5],
-		[`one\n${block}\ntwo`, 1, 9],
 		[`${block}\n\n${block}`, 0, 8],
 		["```notion-chart\ndatabase: T\n```", 0, 2],
 		["- item\n- item\n- item", 0, 2],
@@ -735,7 +734,23 @@ test("lines that are not this block are left alone, and the user is told", async
 		const { ok, after, said } = await editBlock(text, from, to);
 		assert.equal(after, text);
 		assert.equal(ok, false);
-		assert.match(said, /Couldn't locate this block/);
+		assert.match(said, /Couldn't tell which block this is/);
+	}
+});
+
+/** Seen in Obsidian: in reading view a block's section is its whole list or callout. */
+test("a block inside a list or callout is found in it, unless the note has moved on", async () => {
+	for (const text of [
+		"> [!note] Title\n> before\n> ```notion-db\n> database: T\n> view: board\n> ```\n> after",
+		"- one\n- two\n  ```notion-db\n  database: T\n  view: board\n  ```\n- three",
+	]) {
+		const to = text.split("\n").length - 1;
+		const { ok, after } = await editBlock(text, 0, to);
+		assert.equal(ok, true);
+		assert.equal(after, text.replace("view: board", "view: list"));
+		const stale = await editBlock(text, 0, to, undefined, `new line\n${text}`);
+		assert.equal(stale.after, text);
+		assert.equal(stale.ok, false);
 	}
 });
 

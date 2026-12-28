@@ -309,3 +309,17 @@ test("a button that sets a day keeps the time of day, and now writes its own", a
 	await now.press();
 	assert.ok([early, stamp()].includes(String(now.frontmatter("Tasks/a.md")?.when).slice(11)));
 });
+
+/** Obsidian has no cache for a note while it reads a change to it. */
+test("a row keeps its values while Obsidian is reading a change to its note", async () => {
+	const { app, store, schema } = mount([]);
+	const count = () => store.rows(schema)[0].values.count;
+	assert.equal(count(), 2);
+	const cache = app.metadataCache.getFileCache;
+	await store.setValue(schema, "Tasks/a.md", "count", 5);
+	app.metadataCache.getFileCache = () => null;
+	assert.equal(count(), 5, "the row lost its values");
+	assert.equal(store.rows(schema)[0].values.done, false);
+	app.metadataCache.getFileCache = cache;
+	assert.equal(count(), 5);
+});

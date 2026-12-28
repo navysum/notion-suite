@@ -192,6 +192,8 @@ export class DatabaseStore extends Events {
 	 * cache object: Obsidian gives notes with the same text one and the same object.
 	 */
 	private written = new WeakMap<TFile, Record<string, unknown>>();
+	/** Each note's frontmatter as last indexed. */
+	private indexed = new WeakMap<TFile, Record<string, unknown> | undefined>();
 	/** Fills in rollups and formulas, and keeps cross-database cycles finite. */
 	private resolver = new RowResolver({
 		schema: (id) => this.get(id),
@@ -534,7 +536,11 @@ export class DatabaseStore extends Events {
 
 	/** A note's cached frontmatter with what was written since on top, if it has any. */
 	private latest(file: TFile): Record<string, unknown> | undefined {
-		const cached = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		const cache = this.app.metadataCache.getFileCache(file);
+		// Obsidian has no cache at all for a note while it reads a change to it. The
+		// row would lose every value for that moment, and a bar or card would vanish.
+		if (cache) this.indexed.set(file, cache.frontmatter);
+		const cached = this.indexed.get(file);
 		return cached && { ...cached, ...this.written.get(file) };
 	}
 

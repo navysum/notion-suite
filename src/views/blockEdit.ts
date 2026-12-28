@@ -165,9 +165,9 @@ export async function updateBlockBody(
 	let problem = "";
 	await app.vault.process(file, (data) => {
 		const lines = data.split("\n");
-		const block = blockAt(lines, info.lineStart, info.lineEnd, language);
+		const block = locate(lines, info.lineStart, info.lineEnd, language, info.text === data);
 		if (!block) {
-			problem = lost;
+			problem = "Couldn't tell which block this is in the note, so nothing was changed. Edit it by hand.";
 			return data;
 		}
 		const next = transform(block.body);
@@ -175,17 +175,47 @@ export async function updateBlockBody(
 			problem = "This block's text could not be changed safely, so it was left as it is. Edit it by hand.";
 			return data;
 		}
-		const eol = lines[info.lineStart].endsWith("\r") ? "\r" : "";
+		const eol = lines[block.start].endsWith("\r") ? "\r" : "";
 		const body = next
 			.replace(/\n+$/, "")
 			.split("\n")
 			.map((line) => (line ? block.indent + line : block.indent.trimEnd()) + eol);
 		// The fences stay as written: they may be longer, tildes, or in a list.
-		const replacement = [lines[info.lineStart], ...body, lines[info.lineEnd]].join("\n");
-		return spliceLines(data, info.lineStart, info.lineEnd, replacement);
+		const replacement = [lines[block.start], ...body, lines[block.end]].join("\n");
+		return spliceLines(data, block.start, block.end, replacement);
 	});
 	if (problem) new Notice(problem);
 	return !problem;
+}
+
+/**
+ * Where a block is, given the lines Obsidian names for it. Inside a list or a
+ * callout those are the whole list or callout, so the block is looked for there,
+ * and found only if it is the one block of its kind. Not when the note has moved
+ * on since (`current` false): the lines could then hold somebody else's block.
+ */
+function locate(lines: string[], from: number, to: number, language: string, current: boolean): Located | null {
+	const whole = blockAt(lines, from, to, language);
+	if (whole) return { ...whole, start: from, end: to };
+	if (!current) return null;
+	const found: Located[] = [];
+	for (let start = from; start < to; start++) {
+		for (let end = start + 1; end <= to; end++) {
+			const block = blockAt(lines, start, end, language);
+			if (!block) continue;
+			found.push({ ...block, start, end });
+			start = end;
+			break;
+		}
+	}
+	return found.length === 1 ? found[0] : null;
+}
+
+interface Located {
+	indent: string;
+	body: string;
+	start: number;
+	end: number;
 }
 
 /** The small gear that opens a block's settings. */
