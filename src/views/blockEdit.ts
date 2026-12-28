@@ -92,6 +92,17 @@ export function fence(language: string, body: string): string {
 	return `\`\`\`${language}\n${body.replace(/\n+$/, "")}\n\`\`\``;
 }
 
+/** How far in a line's text starts, a tab counting as four columns. */
+function columns(line: string): number {
+	let width = 0;
+	for (const char of line) {
+		if (char === "\t") width += 4;
+		else if (char === " ") width += 1;
+		else break;
+	}
+	return width;
+}
+
 const FENCE = /^([\s>]*(?:(?:[-*+]|\d+[.)])\s+)?)(`{3,}|~{3,})\s*([^\s`{]+)/;
 
 /**
@@ -111,6 +122,9 @@ function blockAt(
 	const indent = open[1].replace(/[^\s>]/g, " ");
 	const inside: string[] = [];
 	for (const line of lines.slice(lineStart + 1, lineEnd + 1).map((each) => each.replace(/\r$/, ""))) {
+		// A list item's block ends at the first line indented less than its fence, so a
+		// block left open must not borrow a later item's closing fence and swallow the items between.
+		if (line.trim() && columns(line) < columns(indent)) return null;
 		if (line.startsWith(indent)) inside.push(line.slice(indent.length));
 		else if (line.trimEnd() === indent.trimEnd()) inside.push("");
 		// Quoted some other way than the fence is, so its text cannot be told from its marks.

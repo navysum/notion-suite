@@ -781,6 +781,33 @@ test("two blocks in one list or callout are never taken for each other", async (
 	}
 });
 
+/** Reproduced in 1.9.0: an unclosed block in a list borrowed a later item's closing fence and deleted the items between. */
+test("a list block with no closing fence of its own never reaches a later item's fence", async () => {
+	for (const text of [
+		"- ~~~notion-db\n  database: A\n  group: s\n- buy milk\n- ~~~js\n  code()\n  ~~~\n- last",
+		"1. ```notion-db\n   database: A\n2. buy milk\n3. ```js\n   code()\n   ```\n4. last",
+	]) {
+		const { ok, after, said } = await editBlock(text, 0, text.split("\n").length - 1, () => "database: C");
+		assert.equal(after, text);
+		assert.equal(ok, false);
+		assert.match(said, /Couldn't tell which block this is/);
+	}
+});
+
+test("a list block indented with tabs or more deeply than its fence is still found", async () => {
+	for (const text of [
+		"- ```notion-db\n\tdatabase: T\n\tview: board\n  ```\n- last",
+		"- ```notion-db\n    database: T\n    view: board\n  ```\n- last",
+		"\t- ```notion-db\n\t  database: T\n\t  view: board\n\t  ```\n- last",
+		"- one\n  ```notion-db\n  database: T\n\n  view: board\n  ```\n- last",
+	]) {
+		const { ok, after } = await editBlock(text, 0, text.split("\n").length - 1);
+		assert.equal(ok, true, text);
+		assert.match(after, /view: list/);
+		assert.equal(after.split("\n").length, text.split("\n").length);
+	}
+});
+
 test("an edit that would leave broken or missing settings is not written", async () => {
 	const text = "```notion-db\n{database: T, hide: [a]}\n```";
 	const refused = await editBlock(text, 0, 2, (old) => keepOtherKeys(old, "database: T", new Set(["database"])));
