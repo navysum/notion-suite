@@ -1,4 +1,4 @@
-import { App, Events, TFile, TFolder, normalizePath, stringifyYaml } from "obsidian";
+import { App, Events, Notice, TFile, TFolder, normalizePath, stringifyYaml } from "obsidian";
 import {
 	DatabaseRow,
 	DatabaseSchema,
@@ -50,6 +50,11 @@ export function formatUniqueId(prop: PropertyDef, value: unknown): string {
 	if (!Number.isFinite(n)) return "";
 	const prefix = (prop.idPrefix ?? "").trim();
 	return prefix ? `${prefix}-${n}` : String(n);
+}
+
+/** The row template "New" starts from, if one is marked and still exists. */
+export function defaultRowTemplate(schema: DatabaseSchema): RowTemplate | undefined {
+	return schema.rowTemplates?.find((t) => t.id === schema.defaultRowTemplate);
 }
 
 /**
@@ -596,7 +601,7 @@ export class DatabaseStore extends Events {
 		seed[config.date] = nextDate;
 		seed[config.trigger] = false;
 
-		await this.createRow(schema, row.name, seed);
+		await this.createRow(schema, row.name, seed, null);
 		return nextDate;
 	}
 
@@ -842,37 +847,97 @@ export class DatabaseStore extends Events {
 		return path;
 	}
 
+	/**
+	 * What a new row starts with: its frontmatter and body.
+	 *
+	 * `template` left out means the database's default template; `null` means
+	 * blank. The seed is what the place implies (a board column, a calendar day)
+	 * and wins over the template.
+	 */
+	async newRow(
+		schema: DatabaseSchema,
+		seed: Record<string, unknown> = {},
+		template?: RowTemplate | null
+	): Promise<{ frontmatter: Record<string, unknown>; body: string }> {
+		const chosen = template === undefined ? defaultRowTemplate(schema) : template;
+		const values = { ...chosen?.values };
+		// Unique ids are assigned here rather than derived on read: the whole
+		// point is that a row keeps the same id for its lifetime. A template
+		// holding one would hand the same id to every row made from it.
+		const ids = schema.properties.filter((p) => p.type === "uniqueid");
+		for (const prop of ids) delete values[prop.id];
+		const merged: Record<string, unknown> = { ...values, ...seed };
+		for (const prop of ids) {
+			if (merged[prop.id] !== undefined) continue;
+			merged[prop.id] = await this.nextUniqueId(schema);
+		}
+		return {
+			frontmatter: seedFrontmatter(schema, merged),
+			body: chosen?.body ? `${chosen.body}\n` : "",
+		};
+	}
+
 	/** Create a new note in the database folder, seeded with default values. */
 	async createRow(
 		schema: DatabaseSchema,
 		name: string,
 		seed: Record<string, unknown> = {},
-		template?: RowTemplate
+		template?: RowTemplate | null
 	): Promise<TFile | null> {
 		await this.ensureFolder(schema.folder);
-		const base = sanitizeFileName(name || "Untitled");
-		let path = normalizePath(`${schema.folder}/${base}.md`);
-		let counter = 2;
-		while (this.app.vault.getAbstractFileByPath(path)) {
-			path = normalizePath(`${schema.folder}/${base} ${counter++}.md`);
-		}
-
-		// A template's values are the starting point; anything the caller seeds
-		// (a board column, a view filter) wins over them, since that is the
-		// context the row is actually being created in.
-		const merged = template ? { ...template.values, ...seed } : { ...seed };
-		// Unique ids are assigned here rather than derived on read: the whole
-		// point is that a row keeps the same id for its lifetime.
-		for (const prop of schema.properties) {
-			if (prop.type !== "uniqueid") continue;
-			if (merged[prop.id] !== undefined) continue;
-			merged[prop.id] = await this.nextUniqueId(schema);
-		}
-		const frontmatter = stringifyYaml(seedFrontmatter(schema, merged));
-		const body = `---\n${frontmatter}---\n\n${template?.body ? `${template.body}\n` : ""}`;
-		const file = await this.app.vault.create(path, body);
+		const { frontmatter, body } = await this.newRow(schema, seed, template);
+		const file = await this.createFree(
+			schema.folder,
+			sanitizeFileName(name || "Untitled"),
+			`---\n${stringifyYaml(frontmatter)}---\n\n${body}`
+		);
+		await this.linkNewRow(schema, file, frontmatter);
 		this.invalidate();
 		return file;
+	}
+
+	/** Create a note under the first free name. Never writes over one that is there. */
+	private async createFree(folder: string, base: string, content: string): Promise<TFile> {
+		let path = normalizePath(`${folder}/${base}.md`);
+		let counter = 2;
+		for (;;) {
+			if (!this.app.vault.getAbstractFileByPath(path)) {
+				try {
+					return await this.app.vault.create(path, content);
+				} catch (error) {
+					// The disk may ignore case where the vault's index does not.
+					if (!/already exists/i.test(String(error))) throw error;
+				}
+			}
+			path = normalizePath(`${folder}/${base} ${counter++}.md`);
+		}
+	}
+
+	/**
+	 * Tell the other side of a new row's two-way relations about it.
+	 *
+	 * The row exists by now, so a failure is reported rather than thrown: a
+	 * caller that saw a throw would try again and make the row twice.
+	 */
+	linkNewRow(
+		schema: DatabaseSchema,
+		file: TFile,
+		frontmatter: Record<string, unknown>
+	): Promise<void> {
+		const linked = schema.properties.filter(
+			(p) => p.type === "relation" && p.reverseProperty && linkEntries(frontmatter[p.id]).length > 0
+		);
+		if (linked.length === 0) return Promise.resolve();
+		return this.inTurn(async () => {
+			try {
+				for (const prop of linked) {
+					await this.mirrorRelation(schema, prop, file, undefined, frontmatter[prop.id]);
+				}
+			} catch (error) {
+				console.error("Notion Suite: could not update linked rows", error);
+				new Notice(`Created “${file.basename}”, but a linked row could not be updated.`);
+			}
+		});
 	}
 
 	async ensureFolder(folder: string): Promise<void> {

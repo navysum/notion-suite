@@ -107,7 +107,8 @@ export function renderTable(
 export function renderTemplatePicker(
 	parent: HTMLElement,
 	ctx: ViewContext,
-	view: ViewConfig
+	view: ViewConfig,
+	seed: Record<string, unknown> = {}
 ): void {
 	const templates = ctx.schema.rowTemplates ?? [];
 	if (templates.length === 0) return;
@@ -122,9 +123,13 @@ export function renderTemplatePicker(
 			menu.addItem((item) =>
 				item
 					.setTitle(`${template.icon ?? ""} ${template.name}`.trim())
-					.onClick(() => void createInlineRow(ctx, view, {}, template))
+					.setChecked(template.id === ctx.schema.defaultRowTemplate)
+					.onClick(() => void createInlineRow(ctx, view, seed, template))
 			);
 		}
+		menu.addItem((item) =>
+			item.setTitle("Blank").onClick(() => void createInlineRow(ctx, view, seed, null))
+		);
 		menu.addSeparator();
 		menu.addItem((item) =>
 			item
@@ -604,7 +609,7 @@ export async function createInlineRow(
 	ctx: ViewContext,
 	view: ViewConfig,
 	extraSeed: Record<string, unknown> = {},
-	template?: RowTemplate
+	template?: RowTemplate | null
 ): Promise<void> {
 	const seed: Record<string, unknown> = { ...extraSeed };
 	// Only the top-level `is` rules of an AND group describe every row the view

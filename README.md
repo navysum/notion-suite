@@ -567,6 +567,21 @@ property across every ticked row at once — the fastest way to re-triage a
 backlog. Deleting from that bar asks first, and tells you how many sub-items
 are about to be orphaned so you can take them too.
 
+### Row templates
+
+Right-click a row and choose **Save as template** to start new rows with the same
+values. The chevron beside **New** picks a template for one row.
+
+Under **Manage templates…** (or **Row templates…** on the database in the sidebar),
+**Make default** makes a template the one every **New** starts from: the button, a
+board column, a calendar day, the *Add item* command, and the Board view in a
+Base. What the place implies — that column, that day — wins over the template.
+**Blank** stays in the chevron menu. Deleting the default template clears the mark.
+
+A database's `defaultTemplate` setting (plain frontmatter in the plugin's data) is
+a different thing and still applies to every new row, blank or not, underneath
+whatever the row template sets.
+
 ### Repeating rows
 
 "Water the plants, every Tuesday" is a task you want back the moment you've done

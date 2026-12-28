@@ -109,6 +109,7 @@ export class Notice {
 export class TFile {}
 export class MarkdownView {}
 export class ItemView {}
+export class BasesView {}
 export class WorkspaceLeaf {}
 export class PluginSettingTab {}
 export class FuzzySuggestModal {}
@@ -331,6 +332,10 @@ class StubButtonComponent implements StubButton {
 		return this;
 	}
 	setWarning(): this {
+		this.warning = true;
+		return this;
+	}
+	setDestructive(): this {
 		this.warning = true;
 		return this;
 	}

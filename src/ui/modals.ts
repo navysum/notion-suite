@@ -7,8 +7,16 @@ import {
 	Setting,
 	TFile,
 } from "obsidian";
-import { DatabaseStore, slugify } from "../db/store";
-import { DatabaseSchema, ChartKind, Aggregation, ViewType, ChartConfig, ViewConfig } from "../types";
+import { DatabaseStore, defaultRowTemplate, slugify } from "../db/store";
+import {
+	DatabaseSchema,
+	ChartKind,
+	Aggregation,
+	ViewType,
+	ChartConfig,
+	ViewConfig,
+	RowTemplate,
+} from "../types";
 import { filterToText, parseFilterLines } from "../views/config";
 import { buildChartData } from "../charts/aggregate";
 import { renderChart } from "../charts/svg";
@@ -852,6 +860,8 @@ export class InsertChartModal extends Modal {
 /** Create a row in an existing database and open it. */
 export class NewRowModal extends Modal {
 	private name = "";
+	/** The template chosen in the dialog; left alone it is the database's default. */
+	private template: RowTemplate | null | undefined;
 
 	constructor(
 		app: App,
@@ -875,6 +885,17 @@ export class NewRowModal extends Modal {
 			window.setTimeout(() => text.inputEl.focus(), 0);
 		});
 
+		const templates = this.schema.rowTemplates ?? [];
+		if (templates.length > 0) {
+			new Setting(contentEl).setName("Template").addDropdown((dropdown) => {
+				for (const template of templates) dropdown.addOption(template.id, template.name);
+				dropdown.addOption("", "Blank");
+				dropdown
+					.setValue(defaultRowTemplate(this.schema)?.id ?? "")
+					.onChange((id) => (this.template = templates.find((t) => t.id === id) ?? null));
+			});
+		}
+
 		const footer = new Setting(contentEl);
 		footer.addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()));
 		footer.addButton((b) =>
@@ -886,7 +907,7 @@ export class NewRowModal extends Modal {
 	}
 
 	private async submit(): Promise<void> {
-		const file = await this.store.createRow(this.schema, this.name || "Untitled");
+		const file = await this.store.createRow(this.schema, this.name || "Untitled", {}, this.template);
 		this.close();
 		if (file) this.onCreated(file);
 	}

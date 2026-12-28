@@ -151,19 +151,21 @@ export function renderBoard(
 		const add = column.createDiv({ cls: "nfo-board-add" });
 		setIcon(add.createSpan(), "plus");
 		add.createSpan({ text: "New" });
-		renderTemplatePicker(add, ctx, view);
-		add.addEventListener("click", () => {
-			const seed: Record<string, unknown> = {};
-			if (groupProp && group.key !== "") {
-				seed[groupProp.id] =
-					groupProp.type === "multiselect" || groupProp.type === "relation"
+		const seed: Record<string, unknown> = {};
+		if (groupProp) {
+			// The "No value" column seeds an explicit nothing, so that a template
+			// cannot put the card in some other column.
+			seed[groupProp.id] =
+				group.key === ""
+					? null
+					: groupProp.type === "multiselect" || groupProp.type === "relation"
 						? [group.key]
 						: groupProp.type === "checkbox"
 							? group.key === "Checked"
 							: group.key;
-			}
-			void createInlineRow(ctx, view, seed);
-		});
+		}
+		renderTemplatePicker(add, ctx, view, seed);
+		add.addEventListener("click", () => void createInlineRow(ctx, view, seed));
 	}
 }
 

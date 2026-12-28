@@ -360,6 +360,8 @@ export interface DatabaseSchema {
 	defaultTemplate?: Record<string, unknown>;
 	/** Named pre-filled rows, offered from the "New" button. */
 	rowTemplates?: RowTemplate[];
+	/** The row template every "New" starts from, by id. */
+	defaultRowTemplate?: string;
 	/** Property holding each row's parent, which turns rows into a tree. */
 	/** Rules that write one property when another changes. */
 	automations?: Automation[];
