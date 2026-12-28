@@ -21,7 +21,9 @@ export interface SlashCommand {
 		| "insert-chart"
 		| "link-database"
 		| "new-row"
-		| "page-style";
+		| "page-style"
+		| "synced-block"
+		| "synced-copy";
 }
 
 export const CURSOR = "$cursor$";
@@ -217,6 +219,25 @@ export function slashCommands(): SlashCommand[] {
 				"===\n" +
 				"Right column\n" +
 				"```",
+		},
+
+		{
+			id: "synced-block",
+			title: "Synced block",
+			description: "Turn this block into one that can be shown, and edited, in other notes.",
+			icon: "refresh-cw",
+			group: "Basic blocks",
+			aliases: ["synced", "sync", "transclude"],
+			action: "synced-block",
+		},
+		{
+			id: "synced-copy",
+			title: "Synced copy",
+			description: "Show a synced block that already exists.",
+			icon: "copy",
+			group: "Basic blocks",
+			aliases: ["paste synced", "synced copy"],
+			action: "synced-copy",
 		},
 
 		// --- Callouts -------------------------------------------------------

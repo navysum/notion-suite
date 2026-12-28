@@ -35,6 +35,8 @@ import { SIDEBAR_VIEW_TYPE, DatabaseSidebarView } from "./views/sidebar";
 import { renderBreadcrumb, renderTableOfContents } from "./views/pageBlocks";
 import { registerBanners } from "./ui/pageBanner";
 import { registerPropertyPanel } from "./ui/propertyPanel";
+import { registerReminders } from "./ui/reminders";
+import { registerSynced, SyncedBlocks } from "./ui/synced";
 import { registerBasesBoard } from "./bases/boardView";
 import { PageStyleModal } from "./ui/pageStyleModal";
 import { createStarterWorkspace } from "./ui/starter";
@@ -47,6 +49,7 @@ export default class NotionForObsidian extends Plugin {
 	store!: DatabaseStore;
 	/** For other plugins and scripts. Documented in the README, so its shape is a promise. */
 	api!: NotionSuiteApi;
+	private synced!: SyncedBlocks;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -107,6 +110,8 @@ export default class NotionForObsidian extends Plugin {
 		// Obsidian ships its own database feature now. Rather than compete with
 		// it, the board is offered as a view type inside any Base.
 		registerBasesBoard(this);
+		registerReminders(this, this.store, () => this.settings);
+		this.synced = registerSynced(this, this.store);
 
 		this.registerVaultListeners();
 		this.registerCommands();
@@ -491,6 +496,12 @@ export default class NotionForObsidian extends Plugin {
 				else new Notice("Open a note first.");
 				break;
 			}
+			case "synced-block":
+				runDetached("make a synced block", () => this.synced.turnInto(editor));
+				break;
+			case "synced-copy":
+				this.synced.insertCopy(editor, this.app.workspace.getActiveFile()?.path ?? "");
+				break;
 			case "new-row":
 				this.pickDatabase((schema) => {
 					new NewRowModal(this.app, this.store, schema, (file: TFile) => {

@@ -206,6 +206,8 @@ export interface PropertyDef {
 	idPrefix?: string;
 	/** For `formula`: an expression evaluated per row. */
 	formula?: string;
+	/** For `date`: the reminder every row gets, e.g. "1 day before". */
+	reminder?: string;
 	numberFormat?: "plain" | "percent" | "currency";
 	/**
 	 * ISO code for a currency-formatted number, e.g. `GBP`. Absent means the

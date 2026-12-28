@@ -203,7 +203,8 @@ The `/` only triggers at the start of a line or after a space, so URLs (`https:/
 dates (`2026/03/14`) and phrases like `and/or` are left alone.
 
 **Basic blocks** — Text, Heading 1/2/3, Bulleted list, Numbered list, To-do list,
-Toggle list, **Toggle heading 1/2/3**, Quote, Divider, Code, Table, Columns
+Toggle list, **Toggle heading 1/2/3**, Quote, Divider, Code, Table, Columns,
+Synced block, Synced copy
 
 **Page structure** — Table of contents, Breadcrumb, Page icon and cover
 
@@ -627,6 +628,34 @@ Rules are written the way you'd say them: `daily` · `weekly` · `fortnightly` �
 `every Tuesday` · `weekdays`. Anything it can't read is ignored, so a text
 property holding ordinary prose never starts creating rows.
 
+### Reminders
+
+A date property can remind you. Edit the property and choose **Reminder**: at the
+time, or some minutes, hours or days before. That is the default for every row.
+The bell beside a date in a row's note (or the command **Set a reminder for this
+row**) gives one row its own, or switches it off, and sets a time of day on the
+date. Both are kept in the note, in plain words:
+
+```yaml
+due: 2026-03-14T15:30
+due_reminder: 2 days before   # or: at time, 30 minutes before, off
+```
+
+A date without a time reminds at **Time of day** from the settings (09:00). A
+reminder is a notice with **Open** and **Snooze**, plus a system notification if
+you turn that on. Several at once, including those missed while Obsidian was
+closed, come as one notice. Each fires once per row and date; change the date and
+it is armed again. Rows with a status in the Complete stage, or with the repeat
+checkbox ticked, stay quiet. Reminders more than 30 days old are not popped up.
+
+**Show upcoming reminders** lists what is overdue and what comes due in the next
+seven days.
+
+**Nothing can fire while Obsidian is closed**, and phones suspend it in the
+background: there the notice appears when you next open the app. What has already
+been shown is remembered on each device separately, so a second device shows it
+once too.
+
 ---
 
 ## 10. Boards in depth
@@ -859,6 +888,33 @@ containing `===`:
 Each column is rendered as normal markdown, so links, embeds and even database views
 work inside one. Columns collapse to a single stack on narrow screens.
 
+### Synced blocks
+
+The same text in several notes, editable from any of them. Select some text (or
+just stand in a paragraph) and run **Turn selection into a synced block**, or type
+`/synced`. The text moves into its own note in `Synced blocks/`, and an ordinary
+embed takes its place:
+
+```markdown
+![[Synced blocks/Opening hours]]
+```
+
+So the text is stored once and still reads correctly without the plugin. Put it
+elsewhere with **Insert a synced copy** (`/synced copy`), or copy that line.
+
+Each copy carries a bar saying it is synced and where the original is, with:
+
+- **Edit** — change the original from here. If it changed somewhere else while you
+  were typing, nothing is written over it: you keep your text, see the new one,
+  and decide.
+- **Unsync** — replace this copy with ordinary text. The original and other copies
+  stay. With several copies in one note, click the line of one and run **Unsync
+  the synced block on this line**.
+
+The note is marked `notion-synced: true`, so you may rename or move it (let
+Obsidian update links when it asks). If it is deleted, its copies say so and are
+left as they are. Unsyncing every copy does not delete it.
+
 ---
 
 ## 14. Coming from Notion
@@ -885,7 +941,8 @@ title, sub-items, page content, and nested pages.
   equivalent.
 - **Dependencies** between rows aren't modelled. Sub-items and repeats are.
 - **The block-level drag handle** isn't reproduced; Obsidian's editor is text-first.
-- **Synced blocks** have no equivalent. Embedding a note (`/embed`) is the nearest thing.
+- **Synced blocks** live in a note of their own, and are edited through an **Edit**
+  button rather than by typing straight into a copy.
 
 Everything else in this README works today.
 
@@ -929,6 +986,8 @@ provably the code you are running.
 - **Notion typography** — Notion-like heading sizes, line spacing and callout styling.
 - **Default folder** — where new databases get created. Default `Databases`.
 - **Show the databases sidebar on startup**.
+- **Time of day** — when a date with no time reminds you.
+- **System notifications** — also raise reminders outside Obsidian's window.
 - **Open rows beside the view** — the side peek. Turn it off to open rows in place.
 - **Compact rows** — tighter rows in table and list views.
 - **Database emoji** — turn off to hide the emoji next to database names. Icons on
@@ -961,6 +1020,11 @@ Bind any of these to a key in Settings → Hotkeys.
 | Assign unique IDs to existing rows | Backfills a Unique ID property |
 | Toggle the slash menu | On/off without opening settings |
 | Refresh all database views | When something looks stale |
+| Show upcoming reminders | Overdue, and due in the next seven days |
+| Set a reminder for this row | Time of day and reminder for the open row |
+| Turn selection into a synced block | Text that can be shown and edited in several notes |
+| Insert a synced copy | Another copy of one |
+| Unsync the synced block on this line | That copy becomes ordinary text |
 
 ### For other plugins and scripts
 
