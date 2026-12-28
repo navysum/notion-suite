@@ -42,8 +42,10 @@ export interface SurfaceState {
 	collapsed: Set<string>;
 	/** Rows ticked for a bulk edit, by path. */
 	selected: Set<string>;
-	/** The month a calendar view is showing. */
+	/** The day a calendar view is showing: its month, or its week. */
 	calendarMonth?: Date;
+	/** Whether the calendar shows one week; unset follows the view's `scale`. */
+	calendarWeek?: boolean;
 	/** The first bucket a timeline view is scrolled to. */
 	timelineAnchor?: Date;
 	/**

@@ -182,3 +182,8 @@ real desktop Obsidian. These have not.
     **Right:** one notice and one system notification, not two of either.
 40. Import a CSV of a few thousand rows with a view of that database open.
     **Right:** the count climbs, Obsidian stays usable, and Stop stops it.
+41. In a calendar, press **Week**, then drag an entry that has a time to another day.
+    **Right:** it lands in that day with the same time, the row's note holds the new
+    date, and the row does not open.
+42. On a phone, long-press a calendar entry and drag it to another day.
+    **Right:** it moves and the page does not scroll.

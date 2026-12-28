@@ -100,3 +100,25 @@ export function calendarGrid(month: Date): Date[] {
 export function addMonths(d: Date, delta: number): Date {
 	return new Date(d.getFullYear(), d.getMonth() + delta, 1);
 }
+
+/** A date some days later, on the calendar rather than in hours, so a change of clocks cannot slip it. */
+export function addDays(d: Date, days: number): Date {
+	return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days);
+}
+
+/** The seven days of the week a date falls in, starting on Sunday. */
+export function weekDays(d: Date): Date[] {
+	const first = addDays(d, -d.getDay());
+	return Array.from({ length: 7 }, (_, i) => addDays(first, i));
+}
+
+/** `Dec 28 – Jan 3, 2027`, with whatever repeats left out. */
+export function weekTitle(d: Date): string {
+	const [first, last] = [weekDays(d)[0], weekDays(d)[6]];
+	const name = (day: Date) => MONTHS[day.getMonth()].slice(0, 3);
+	if (first.getFullYear() !== last.getFullYear()) {
+		return `${name(first)} ${first.getDate()}, ${first.getFullYear()} – ${name(last)} ${last.getDate()}, ${last.getFullYear()}`;
+	}
+	const end = first.getMonth() === last.getMonth() ? `${last.getDate()}` : `${name(last)} ${last.getDate()}`;
+	return `${name(first)} ${first.getDate()} – ${end}, ${last.getFullYear()}`;
+}

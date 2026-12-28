@@ -3,6 +3,16 @@
 All notable changes to this plugin are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- **A week view for the calendar.** Press Week above the calendar, or start a view on
+  it with `scale: week`. An entry with a time of day shows it, in time order.
+- **Drag an entry to another day** in the calendar, month or week, to change its date.
+  The time of day stays. A long press does it on a phone, and the arrow keys move a
+  focused entry by a day or a week.
+
 ## 1.10.1
 
 ### Fixed

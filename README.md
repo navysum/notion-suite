@@ -249,8 +249,16 @@ visual. A cover on the web is shown only if you turn on *Load covers from the we
 **List** — a compact line per row. If the database has a checkbox property, it becomes a
 tickable to-do list.
 
-**Calendar** — a month grid. Hover a day and press `+` to create a row already dated to
-that day. Arrows move between months.
+**Calendar** — a month grid, or one week at a time: press **Week** or **Month** above
+it (a view can start on the week with `scale: week`). Hover a day and press `+` to
+create a row already dated to that day. Arrows move between months, or between weeks.
+In the week view an entry with a time of day shows it, and the day's entries are
+in time order.
+
+**Drag an entry to another day** to change its date; its time of day stays. On a phone,
+press and hold first. From the keyboard, focus an entry and press the left and right
+arrows to move it a day, or the up and down arrows for a week. A date that the plugin
+works out for itself (created, last edited, a formula) cannot be moved.
 
 > **Large databases.** A view draws a hundred rows and offers the rest — *"Showing
 > 100 of 1,240"*, with **Show 100 more** and **Show all**. Drawing four thousand
@@ -362,7 +370,7 @@ group: status
 | `buckets` | Bucket a date grouping into overdue / today / this week / later. | `buckets: true` |
 | `date` | Which date property the calendar or feed uses. | `date: due` |
 | `start` / `end` | The properties bounding each timeline bar. | `start: begins` |
-| `scale` | Timeline scale: `day`, `week` or `month`. | `scale: week` |
+| `scale` | Timeline scale: `day`, `week` or `month`. A calendar starts on its week with `week`. | `scale: week` |
 | `location` | The property holding each row's coordinates on a map. | `location: place` |
 | `blocked_by` | Timeline: the relation property naming each row's blockers. | `blocked_by: blocked_by` |
 | `shift` | Timeline: move blocked rows when a blocker moves later. | `shift: true` |
@@ -1069,8 +1077,8 @@ title, sub-items, page content, and nested pages.
   literal rather than a regex. See [Formulas](#formulas).
 - **Permissions, comments and sharing** are Notion-server features with no local
   equivalent.
-- **The calendar** shows a month at a time, and its entries can't be dragged to another
-  day. The timeline's bars can.
+- **The calendar** shows a month or a week, but not a single day with hours, and an
+  entry has one date: a range runs on the timeline.
 - **Created by** and **Last edited by** have no equivalent, as a vault has one owner.
 - **The block-level drag handle** isn't reproduced; Obsidian's editor is text-first.
 - **Synced blocks** live in a note of their own, and are edited through an **Edit**
