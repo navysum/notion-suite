@@ -40,6 +40,15 @@ export const MAX_FORMULA_DEPTH = 32;
  * characters of formula could double a text past what memory holds.
  */
 export const MAX_FORMULA_TEXT = 100000;
+/**
+ * Most items (characters of text, entries of a list) one formula may hand to its
+ * functions and get back, added up. Each value is capped, but a formula can use
+ * a capped value many times over: fifty sorts of a hundred thousand items take
+ * most of a second, and a median over two hundred copies of one list takes two.
+ */
+export const MAX_FORMULA_WORK = 2000000;
+/** Decimals a formula's answer keeps, unless it was told to keep more with round(x, places). */
+const DEFAULT_PLACES = 4;
 
 /** Values flowing through the evaluator. Lists come from multi-selects/rollups. */
 type Value = number | string | boolean | null | string[];
@@ -252,7 +261,8 @@ function parse(tokens: Token[]): Node {
 					if (!next || next.kind !== "op" || next.text !== "(") return { type: "var", name: token.text };
 					pos++;
 					const args: Node[] = [];
-					if (peek()?.text !== ")") {
+					const first = peek();
+					if (!(first && first.kind === "op" && first.text === ")")) {
 						for (;;) {
 							args.push(parseExpression(1));
 							const separator = peek();
@@ -865,7 +875,7 @@ function pickExtreme(args: Value[], wantMin: boolean): Value {
 
 /** Round to `places` decimals (negative places round to tens, hundreds...), so 1.005 gives 1.01. */
 function roundTo(n: number, places: number): number {
-	if (places === 0 || Math.abs(n) >= 1e15) return Math.round(n);
+	if (places === 0 || (places > 0 && Math.abs(n) >= 1e15)) return Math.round(n);
 	if (places > 15) return n;
 	if (places < -15) return 0;
 	// Shifting the decimal point in the number's text avoids 1.005 * 100 = 100.49999999999999.
@@ -905,6 +915,20 @@ interface Context {
 	properties: PropertyDef[];
 	/** Names bound by `let`/`const`. A Map, so a name like `constructor` is just a name. */
 	scope: Map<string, Value>;
+	/** Items handled so far, against MAX_FORMULA_WORK. */
+	work: number;
+	/** Decimals the answer keeps: four, or more if round(x, places) asked for more. */
+	places: number;
+}
+
+/** How much a value weighs for the work budget. */
+function weight(value: Value): number {
+	return typeof value === "string" || isList(value) ? value.length + 1 : 1;
+}
+
+function spend(context: Context, amount: number): void {
+	context.work += amount;
+	if (context.work > MAX_FORMULA_WORK) fail("formula handles too much data");
 }
 
 /** `{Name}` / `prop("Name")`: match by name first, then id, then case-insensitively. */
@@ -1002,18 +1026,19 @@ function evaluate(node: Node, context: Context): Value {
 			if (node.args.length < fn.min || node.args.length > fn.max) {
 				fail(`${node.name}() got ${node.args.length} arguments`);
 			}
-			return capped(fn.call(node.args.map((arg) => evaluate(arg, context))));
+			const args = node.args.map((arg) => evaluate(arg, context));
+			for (const arg of args) spend(context, weight(arg));
+			if (name === "round" && args.length === 2) {
+				context.places = Math.max(context.places, Math.min(15, Math.trunc(numericArg(args[1]))));
+			}
+			const result = capped(fn.call(args));
+			spend(context, weight(result));
+			return result;
 		}
 	}
 }
 
 // --- entry point -----------------------------------------------------------
-
-/** Is this formula's answer a `round(x, places)`, directly or after its bindings? */
-function endsInRound(node: Node): boolean {
-	const last = node.type === "let" ? node.body : node;
-	return last.type === "call" && last.name.toLowerCase() === "round" && last.args.length === 2;
-}
 
 /**
  * Evaluate `expression` against one row. Returns `null` for anything that does
@@ -1030,16 +1055,18 @@ export function runFormula(
 	if (source.length === 0) return null;
 	if (source.length > MAX_FORMULA_LENGTH) return null;
 	try {
-		const tree = parse(tokenize(source));
-		const result = evaluate(tree, { row, properties, scope: new Map() });
+		const context: Context = { row, properties, scope: new Map(), work: 0, places: DEFAULT_PLACES };
+		const result = evaluate(parse(tokenize(source)), context);
 		if (result === null) return null;
 		if (isList(result)) return result.join(", ");
 		if (typeof result === "number") {
 			if (!isFinite(result)) return null;
 			// Keep the old engine's 4-decimal tidy-up so 1/3 stays readable,
 			// but never at a magnitude where the rounding trick loses precision.
-			// A formula that ends in round(x, places) was told how many decimals to keep.
-			return Math.abs(result) < 1e15 && !endsInRound(tree) ? Math.round(result * 10000) / 10000 : result;
+			if (Math.abs(result) >= 1e15) return result;
+			// The old four-decimal tidy-up, unchanged for formulas that never ask for more.
+			if (context.places === DEFAULT_PLACES) return Math.round(result * 10000) / 10000;
+			return roundTo(result, context.places);
 		}
 		return result;
 	} catch {

@@ -772,7 +772,38 @@ test("round keeps the places it was asked for, and never fails on a large number
 	assert.equal(f("round(0.00001, 5)"), 0.00001);
 	assert.equal(f("let k = 2; round(1 / 3 * k, 6)"), 0.666667, "also after bindings");
 	assert.equal(f("round(1 / 3, 2)"), 0.33);
-	assert.equal(f("round(1 / 3, 6) * 2"), 0.6667, "any other number shows at most four decimals");
+	assert.equal(f("round(1 / 3, 6) * 2"), 0.666666, "the places carry through what is done with the result");
+	assert.equal(f("if(true, round(1 / 3, 6), 0)"), 0.333333);
+	assert.equal(f("let x = round(1 / 3, 6); x"), 0.333333);
+	assert.equal(f("round(1 / 3, 2) + 1 / 3"), 0.6633, "fewer places than four do not shorten anything else");
+	assert.equal(f("1 / 3 * 2"), 0.6667, "without a round, at most four decimals");
 	assert.equal(f("1 / 3"), 0.3333);
+	assert.equal(f("round(1234567890123456, -3)"), 1234567890123000, "negative places work on a large number too");
 	assert.equal(f("round(-1.005, 2)"), -1, "half rounds up, so -1.005 is -1.00");
+});
+
+test("a bracket inside text is only text", () => {
+	assert.equal(f('length(")")'), 1, "as the first argument too");
+	assert.equal(f('concat(")", "x")'), ")x");
+	assert.equal(f('length("(")'), 1);
+	assert.equal(f('contains("a)b", ")")'), true);
+	assert.equal(f('if(")" == ")", 1, 2)'), 1);
+});
+
+test("a formula that handles a great deal of data in total is refused, not run", () => {
+	const l = 'let l = split(repeat("9182736450", 10000), ""); ';
+	const many = (n: number, part: string) => Array(n).fill(part).join(" + ");
+	for (const attack of [
+		`${l}median(${Array(280).fill("l").join(", ")})`,
+		`${l}sum(${Array(280).fill("l").join(", ")})`,
+		`let l = split(repeat("ba9", 33333), ""); ${many(50, "length(sort(l))")}`,
+		`let l = split(repeat("ba9", 33333), ""); ${many(50, "length(unique(l))")}`,
+		many(40, 'length(split(repeat("a", 100000), ""))'),
+	]) {
+		const started = Date.now();
+		assert.equal(f(attack), null, attack.slice(0, 60));
+		assert.ok(Date.now() - started < 1000, `refused quickly: ${attack.slice(0, 60)}`);
+	}
+	assert.equal(f('let l = split(repeat("ba9", 33333), ""); length(sort(l)) + length(sort(l)) + length(reverse(l))'), 299997, "a few of them are fine");
+	assert.equal(f('let l = split(repeat("1", 100000), ""); sum(l, l)'), 200000, "two lists of 100,000 are fine");
 });

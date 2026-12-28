@@ -15,9 +15,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   New text and lists: `trim`, `concat`, `replace`, `repeat`, `join`, `split`, `first`, `last`,
   `at`, `reverse`, `sort`, `unique`. New dates: `year`, `month`, `date`, `day`, `hour`,
   `minute`, `timestamp`, `fromTimestamp`. `min` and `max` now take a list too, and skip empty
-  text instead of giving an empty cell. No text a formula builds may pass 100,000 characters, and
-  no list 100,000 items; a longer one gives an empty cell. That also stops `replaceAll` from
-  growing a text without limit.
+  text instead of giving an empty cell. A formula's answer keeps the places `round(x, places)`
+  asked for, instead of four. A formula now has limits, so one that goes wrong cannot slow
+  Obsidian down: no text over 100,000 characters, no list over 100,000 items, and about two
+  million characters and items passed to its functions in all; past any of them the cell is empty.
+  That also stops `replaceAll` from growing a text without limit.
 
 - **Undo for table edits.** An Undo button above the table, Ctrl/Cmd+Z in it, and the
   command "Undo the last edit made in a database view" take back the last 50 edits
@@ -29,6 +31,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Drag an entry to another day** in the calendar, month or week, to change its date.
   The time of day stays. A long press does it on a phone, and the arrow keys move a
   focused entry by a day or a week.
+
+### Fixed
+
+- **A formula could not start with a closing bracket in text.** `length(")")` and
+  `concat(")", "x")` gave an empty cell.
 
 ## 1.10.1
 

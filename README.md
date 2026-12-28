@@ -670,10 +670,12 @@ A few things to know:
 - **`date` is the day of the month and `day` is the day of the week**, Monday as 1 and
   Sunday as 7, as in Notion. `month` counts January as 1.
 - **`round(x, places)` rounds half up**, so `round(1.005, 2)` is `1.01`; a negative
-  `places` rounds to tens, hundreds and so on. A formula that ends in `round(x, places)`
-  shows all those places. Any other number shows at most four decimals.
-- **No text may grow past 100,000 characters.** A formula that builds one longer, by
-  repeating or doubling it, gives an empty cell rather than slowing Obsidian down.
+  `places` rounds to tens, hundreds and so on. A half goes to the higher number, so
+  `round(-2.5)` is `-2`. A formula's answer shows four decimals, or as many as the
+  largest `places` given to a `round` in it.
+- **A formula has limits**, so one that goes wrong cannot slow Obsidian down: no text
+  longer than 100,000 characters, no list longer than 100,000 items, and about two million
+  characters and items in all passed to its functions. Past any of them the cell is empty.
 
 `replaceAll` takes a literal string, **not** a regular expression — `replaceAll(s, ".", "-")`
 replaces full stops, not every character. Notion's version takes a regex; this one
