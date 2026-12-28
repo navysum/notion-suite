@@ -1119,7 +1119,10 @@ Each copy carries a bar saying it is synced and where the original is, with:
 
 - **Edit** — change the original from here. If it changed somewhere else while you
   were typing, nothing is written over it: you keep your text, see the new one,
-  and decide.
+  and decide. Or skip the button: **double-click the text** of a copy and start
+  typing, with the cursor at the end. **Ctrl/Cmd+Enter** saves, and **Escape** closes
+  the editor if you have typed nothing; it never throws text away. A double-click on
+  a link, a tick box or the bar does what it always did.
 - **Unsync** — replace this copy with ordinary text. The original and other copies
   stay. With several copies in one note, click the line of one and run **Unsync
   the synced block on this line**.

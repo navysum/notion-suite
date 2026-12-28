@@ -35,6 +35,8 @@ interface Draft {
 export class SyncedBlocks {
 	/** Unsaved text, by note and original, so a redraw cannot take it away. */
 	private drafts = new Map<string, Draft>();
+	/** Copies that already open for typing when double-clicked, so a redraw adds no second listener. */
+	private typable = new WeakSet<HTMLElement>();
 
 	constructor(
 		private app: App,
@@ -106,8 +108,30 @@ export class SyncedBlocks {
 			});
 		}
 
+		this.openOnDoubleClick(embed);
+
 		const draft = this.drafts.get(`${source}\n${original.path}`);
 		if (draft && !draft.area?.isConnected) this.showEditor(bar, original.path, source, draft);
+	}
+
+	/**
+	 * Double-click the text of a copy to type in it, with no button to find first.
+	 * Links, boxes, fields and the bar keep their own double-click, and a block
+	 * inside another block is opened by its own copy, not by the one around it.
+	 */
+	private openOnDoubleClick(embed: HTMLElement): void {
+		if (this.typable.has(embed)) return;
+		this.typable.add(embed);
+		embed.addEventListener("dblclick", (evt) => {
+			const target = evt.target instanceof Element ? evt.target : null;
+			const skip = ".nfo-synced, a, button, input, textarea, select, summary, [contenteditable='true']";
+			if (!target || target.closest(skip) || target.closest(".internal-embed") !== embed) return;
+			const src = embed.getAttribute("src");
+			const source = this.sourceOf(embed);
+			const original = src ? this.find(src, source) : null;
+			if (!original || !this.isOriginal(original) || this.containsItself(embed, original, source)) return;
+			runDetached("open that synced block", () => this.edit(embed, original, source));
+		});
 	}
 
 	/** Move the selection, or the block at the cursor, into a note of its own. */
@@ -227,6 +251,8 @@ export class SyncedBlocks {
 		const bar = Array.from(embed.children).find((child) => child.classList.contains("nfo-synced"));
 		if (!bar) return;
 		this.showEditor(bar as HTMLElement, original.path, source, draft);
+		// Typing goes on after what is there, not in front of it.
+		draft.area?.setSelectionRange(draft.text.length, draft.text.length);
 		draft.area?.focus();
 	}
 
@@ -245,13 +271,24 @@ export class SyncedBlocks {
 			box.remove();
 			embed?.removeClass("nfo-synced-editing");
 		};
-		const save = this.button(box, "Save", () => {
+		const submit = () => {
 			runDetached("save that synced block", async () => {
 				if (await this.save(path, draft)) close();
 				else showTheirs();
 			});
-		});
+		};
+		const save = this.button(box, "Save", submit);
 		this.button(box, "Cancel", close);
+		area.addEventListener("keydown", (evt) => {
+			if (evt.key === "Enter" && (evt.ctrlKey || evt.metaKey)) {
+				evt.preventDefault();
+				submit();
+			} else if (evt.key === "Escape" && tidy(draft.text) === tidy(draft.base)) {
+				// Only when nothing was typed: Escape never throws text away.
+				evt.preventDefault();
+				close();
+			}
+		});
 
 		const showTheirs = () => {
 			if (draft.theirs === undefined) return;

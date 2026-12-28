@@ -7,6 +7,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Type straight into a synced block.** Double-click the text of a copy and the editor
+  opens with the cursor at the end, with no Edit button to find first. Ctrl/Cmd+Enter
+  saves it, and Escape closes it if nothing was typed. Saving still stops and shows you
+  the other version if the original changed while you typed, and a double-click on a
+  link, a tick box or the bar is left alone.
+
 - **A dashboard can show several databases.** **Add panel** now lists the other
   databases too, and a panel from one shows that database's rows, properties and saved
   views, with its name in the panel's title. A chart or a widget could already name

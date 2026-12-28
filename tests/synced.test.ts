@@ -378,3 +378,136 @@ test("a new original steps round a name that differs only in case", async () => 
 	assert.equal(file.path, "Synced blocks/Hours 2.md");
 	assert.equal(v.contents.get("Synced blocks/hours.md"), "theirs");
 });
+
+/* ------------------------------------------------------------- typing in place */
+
+const dblclick = (el: Element) => el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+const press = (el: Element, key: string, mods: { ctrlKey?: boolean; metaKey?: boolean } = {}) =>
+	el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mods }));
+
+test("double-clicking a copy opens it for typing, with the cursor at the end", async () => {
+	const v = vault({ [ORIGINAL]: `${HEAD}9 to 5\n`, "A.md": "" });
+	const embed = v.copy("A.md");
+	v.synced.decorate(embed);
+	dblclick(embed.querySelector(".markdown-embed-content")!);
+	await settle(5);
+	const area = embed.querySelector("textarea")!;
+	assert.ok(area, "the editor is there, without pressing Edit");
+	assert.equal(area.value, "9 to 5");
+	assert.equal(document.activeElement, area, "and ready to type");
+	assert.equal(area.selectionStart, area.value.length);
+	assert.equal(area.selectionEnd, area.value.length);
+});
+
+test("double-clicking a copy again does not open a second editor", async () => {
+	const v = vault({ [ORIGINAL]: `${HEAD}9 to 5\n`, "A.md": "" });
+	const embed = v.copy("A.md");
+	v.synced.decorate(embed);
+	const content = embed.querySelector(".markdown-embed-content")!;
+	dblclick(content);
+	await settle(5);
+	type(embed.querySelector("textarea"), "half typed");
+	dblclick(content);
+	await settle(5);
+	assert.equal(embed.querySelectorAll("textarea").length, 1);
+	assert.equal(embed.querySelector("textarea")!.value, "half typed", "nothing typed is lost");
+});
+
+test("a double-click on the bar, a link, a button, a box or a field does not open it", async () => {
+	const v = vault({ [ORIGINAL]: `${HEAD}9 to 5\n`, "A.md": "" });
+	const embed = v.copy("A.md");
+	const content = embed.querySelector(".markdown-embed-content")!;
+	const link = content.createEl("a", { text: "a link", attr: { href: "x" } });
+	const inLink = link.createEl("span", { text: "inside it" });
+	const task = content.createEl("input", { attr: { type: "checkbox" } });
+	const field = content.createEl("input", { attr: { type: "text" } });
+	const control = content.createEl("button", { text: "a button" });
+	v.synced.decorate(embed);
+	for (const target of [embed.querySelector(".nfo-synced")!, link, inLink, task, field, control]) {
+		dblclick(target);
+		await settle(5);
+		assert.equal(embed.querySelector("textarea"), null, target.outerHTML.slice(0, 40));
+	}
+});
+
+test("a copy that has lost its original, or contains itself, is not opened by double-clicking", async () => {
+	const lost = vault({ "A.md": "" });
+	const missing = lost.copy("A.md", "Synced blocks/Gone");
+	lost.synced.decorate(missing);
+	dblclick(missing.querySelector(".markdown-embed-content")!);
+	await settle(5);
+	assert.equal(missing.querySelector("textarea"), null);
+
+	const loop = vault({ [ORIGINAL]: `${HEAD}9 to 5\n` });
+	const self = loop.copy(ORIGINAL);
+	loop.synced.decorate(self);
+	dblclick(self.querySelector(".markdown-embed-content")!);
+	await settle(5);
+	assert.equal(self.querySelector("textarea"), null);
+});
+
+test("Ctrl+Enter, or Cmd+Enter, saves what was typed and closes the editor", async () => {
+	for (const mods of [{ ctrlKey: true }, { metaKey: true }]) {
+		const v = vault({ [ORIGINAL]: `${HEAD}9 to 5\n`, "A.md": "" });
+		const embed = v.copy("A.md");
+		v.synced.decorate(embed);
+		dblclick(embed.querySelector(".markdown-embed-content")!);
+		await settle(5);
+		const area = embed.querySelector("textarea")!;
+		type(area, "10 to 6");
+		assert.equal(press(area, "Enter", mods), false, "the key is taken, so no new line is typed");
+		await settle(5);
+		assert.equal(v.contents.get(ORIGINAL), `${HEAD}10 to 6\n`);
+		assert.ok(!area.isConnected, "closed");
+	}
+});
+
+test("a plain Enter is only a new line", async () => {
+	const v = vault({ [ORIGINAL]: `${HEAD}9 to 5\n`, "A.md": "" });
+	const embed = v.copy("A.md");
+	v.synced.decorate(embed);
+	dblclick(embed.querySelector(".markdown-embed-content")!);
+	await settle(5);
+	const area = embed.querySelector("textarea")!;
+	type(area, "one");
+	assert.equal(press(area, "Enter"), true, "left to the field");
+	await settle(5);
+	assert.equal(v.contents.get(ORIGINAL), `${HEAD}9 to 5\n`, "nothing saved");
+	assert.ok(area.isConnected);
+});
+
+test("Escape closes an editor nothing was typed in, and never one that has text in it", async () => {
+	const v = vault({ [ORIGINAL]: `${HEAD}9 to 5\n`, "A.md": "" });
+	const embed = v.copy("A.md");
+	v.synced.decorate(embed);
+	dblclick(embed.querySelector(".markdown-embed-content")!);
+	await settle(5);
+	const area = embed.querySelector("textarea")!;
+	type(area, "half typed");
+	press(area, "Escape");
+	await settle(5);
+	assert.ok(area.isConnected, "typed text stays");
+	assert.equal(area.value, "half typed");
+
+	type(area, "9 to 5");
+	press(area, "Escape");
+	await settle(5);
+	assert.ok(!area.isConnected, "back to what it was, so it closes");
+	assert.equal(v.contents.get(ORIGINAL), `${HEAD}9 to 5\n`);
+});
+
+test("saving from the keyboard still stops when the original changed meanwhile", async () => {
+	const v = vault({ [ORIGINAL]: `${HEAD}9 to 5\n`, "A.md": "" });
+	const embed = v.copy("A.md");
+	v.synced.decorate(embed);
+	dblclick(embed.querySelector(".markdown-embed-content")!);
+	await settle(5);
+	const area = embed.querySelector("textarea")!;
+	type(area, "mine");
+	v.contents.set(ORIGINAL, `${HEAD}theirs\n`);
+	press(area, "Enter", { ctrlKey: true });
+	await settle(5);
+	assert.equal(v.contents.get(ORIGINAL), `${HEAD}theirs\n`, "not written over");
+	assert.ok(area.isConnected);
+	assert.equal(area.value, "mine");
+});
