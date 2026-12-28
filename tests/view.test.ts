@@ -51,6 +51,7 @@ function mount(view: ViewConfig): { container: HTMLElement; refreshes: () => num
 			rows: () => rows,
 			getFile: () => null,
 			optionFor: () => undefined,
+			rawValue: () => undefined,
 		} as unknown as DatabaseStore,
 		schema,
 		sourcePath: "Note.md",
@@ -183,6 +184,7 @@ function mountTree(view: ViewConfig): HTMLElement {
 			rows: () => subItems,
 			getFile: () => null,
 			optionFor: () => undefined,
+			rawValue: () => undefined,
 		} as unknown as DatabaseStore,
 		schema: treeSchema,
 		sourcePath: "Note.md",
@@ -256,6 +258,7 @@ function mountRows(rows: DatabaseRow[], view: ViewConfig = table): HTMLElement {
 			rows: () => rows,
 			getFile: () => null,
 			optionFor: () => undefined,
+			rawValue: () => undefined,
 		} as unknown as DatabaseStore,
 		schema,
 		sourcePath: "Note.md",
@@ -422,6 +425,7 @@ test("adding an option keeps a value that was written as a bare string", async (
 			rows: () => rows,
 			getFile: () => null,
 			optionFor: () => undefined,
+			rawValue: () => undefined,
 			ensureOption: async () => undefined,
 			setValue: async (_s: unknown, _p: string, _k: string, value: unknown) => {
 				written.push(value);

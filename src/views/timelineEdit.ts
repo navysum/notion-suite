@@ -28,7 +28,7 @@ export function writable(prop: PropertyDef): boolean {
 }
 
 /** The value as written in the note, so a time of day survives a move. */
-function rawDate(ctx: ViewContext, row: DatabaseRow, prop: PropertyDef): unknown {
+export function rawDate(ctx: ViewContext, row: DatabaseRow, prop: PropertyDef): unknown {
 	if (!writable(prop)) return row.values[prop.id];
 	return ctx.store.rawValue(row.path, prop.id) ?? row.values[prop.id];
 }

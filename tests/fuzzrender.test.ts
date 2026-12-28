@@ -103,6 +103,7 @@ function contextFor(schema: DatabaseSchema, rows: DatabaseRow[], container: HTML
 			rows: () => rows,
 			getFile: () => null,
 			optionFor: () => undefined,
+			rawValue: () => undefined,
 			get: () => schema,
 		} as unknown as DatabaseStore,
 		schema,

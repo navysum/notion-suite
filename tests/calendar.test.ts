@@ -16,6 +16,7 @@ import { renderDatabaseView } from "../src/views/renderer";
 import { surfaceState } from "../src/views/viewState";
 import { ViewContext } from "../src/views/context";
 import { DatabaseStore } from "../src/db/store";
+import { coerce } from "../src/db/value";
 import { DatabaseRow, DatabaseSchema, ViewConfig } from "../src/types";
 
 // --- the dates ---------------------------------------------------------------
@@ -75,7 +76,8 @@ function mount(raw: Raw = week(), view: Partial<ViewConfig> = {}, day = new Date
 		Object.entries(raw).map(([name, values]) => ({
 			path: path(name),
 			name,
-			values: { ...values },
+			// As the store reads a note: a date loses its time of day, and the note still holds it.
+			values: Object.fromEntries(Object.entries(values).map(([key, value]) => [key, coerce(schema.properties.find((p) => p.id === key)!, value)])),
 			ctime: 0,
 			mtime: 0,
 		})) as unknown as DatabaseRow[];

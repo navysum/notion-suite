@@ -21,7 +21,7 @@ import { asText } from "../utils/text";
 import { SurfaceState } from "./viewState";
 import { runDetached } from "../utils/async";
 import { colorItem } from "./ruleColors";
-import { writable } from "./timelineEdit";
+import { rawDate, writable } from "./timelineEdit";
 
 const CELL = ".nfo-calendar-cell";
 
@@ -171,7 +171,7 @@ export function renderCalendar(
 
 		// Those with a time first, in order; the rest keep the order they came in.
 		const entries = (byDay.get(toISODate(day)) ?? [])
-			.map((row) => ({ row, time: timeOf(row.values[dateProp.id]) }))
+			.map((row) => ({ row, time: timeOf(rawDate(ctx, row, dateProp)) }))
 			.sort((a, b) => (a.time?.minute ?? Infinity) - (b.time?.minute ?? Infinity));
 		for (const { row, time } of entries) {
 			const chip = cell.createDiv({ cls: "nfo-calendar-event" });

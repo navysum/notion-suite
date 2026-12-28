@@ -76,6 +76,7 @@ function mount(view: ViewConfig, options: { schema?: DatabaseSchema; persist?: b
 			get: () => schema,
 			getFile: () => null,
 			optionFor: () => undefined,
+			rawValue: () => undefined,
 			updateDatabase: async (_id: string, mutate: (s: DatabaseSchema) => void) => {
 				mutate(schema);
 				saves++;
@@ -286,6 +287,7 @@ test("a full-page database keeps the switch after the tab is closed", async () =
 			get: () => schema,
 			rows: () => rows,
 			optionFor: () => undefined,
+			rawValue: () => undefined,
 			getFile: () => null,
 			updateDatabase: async (_id: string, change: (s: DatabaseSchema) => void) => change(schema),
 		},
