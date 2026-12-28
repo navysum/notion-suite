@@ -78,13 +78,14 @@ export function withoutRemote(markdown: string): string {
 			return mark;
 		}
 	);
-	// A diagram node can hold a picture, so such a diagram is shown as the text it is.
-	const diagrams = html.replace(
-		/((?:`{3,}|~{3,})[ \t]*)mermaid(?![\w-])([\s\S]*?)(?=`{3,}|~{3,}|(?![\s\S]))/gi,
-		(whole: string, open: string, body: string) =>
-			/@\s*\{/.test(body) && reaches(body) ? `${open}text${body}` : whole
-	);
-	const web = reaches(markdown, false);
+	// A diagram node can hold a picture, so with one anywhere in the note every diagram is shown as the text it is.
+	// Where a diagram ends is for Obsidian to say, not a pattern here.
+	const diagrams =
+		/@\s*\{/.test(markdown) && reaches(markdown)
+			? html.replace(/((?:`{3,}|~{3,})[ \t]*)mermaid(?![\w-])/gi, "$1text")
+			: html;
+	// Markdown can spell a web address in CSS escapes, so any of those counts, and a macro can stand for `\style`.
+	const web = reaches(markdown, false) || /\\[0-9a-f:/]/i.test(markdown);
 	return diagrams
 		.split(FENCE_OR_CODE)
 		.map((part, i) => {
@@ -96,7 +97,7 @@ export function withoutRemote(markdown: string): string {
 							isLocalImage(address) ? whole : `[${alt || "image"}`
 						)
 						// A formula's `\style` can set a cursor picture, which a safe mode lets through.
-						.replace(/\\style(?=\s*\{)/g, (mark: string) => (web ? `\\${BREAK}style` : mark));
+						.replace(/\\style(?![a-zA-Z])/g, (mark: string) => (web ? `\\${BREAK}style` : mark));
 			return text.replace(
 				/(\\*)(!+)\[(?!\[[^[\]\n]+\]\])/g,
 				(mark: string, slashes: string, bangs: string, at: number, whole: string) => {

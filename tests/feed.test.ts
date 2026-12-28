@@ -336,6 +336,12 @@ test("a note cannot load from the web through an odd picture, diagram, drawing, 
 		['<div title="\n\n[d]: u \'x">\'\n\n[t](x/style=background:url(https://x.example/p.png);a:)', /<div/],
 		// A formula's cursor.
 		["$\\style{cursor:url(https://x.example/c.png),auto}{x}$", /\\style/],
+		// A macro can stand for it, and CSS can spell the address in escapes.
+		["$\\let\\x\\style \\x{cursor:url(https://x.example/c.png),auto}{x}$", /\\style/],
+		["$\\style{cursor:url(\\68 \\74 \\74 \\70 \\73 \\3a \\2f \\2f x.example/c.png),auto}{x}$", /\\style/],
+		// A line of fence characters inside a diagram does not end it for Obsidian.
+		['```mermaid\nflowchart TD\n~~~\nA@{ img: "https://x.example/p.png" }\n```', /mermaid/],
+		['```mermaid\nflowchart TD\n````\nA@{ img: "https://x.example/p.png" }\n```', /mermaid/],
 	];
 	for (const [text, loads] of cases) {
 		const { raw } = await drawn(text);

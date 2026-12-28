@@ -34,8 +34,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   also in 1.10.0: a picture whose description starts with `[`, a diagram (`mermaid`) node
   with a picture, a drawing (`svg`) attribute such as `mask` or `fill` holding a web address
   written in disguise, a tag that spans lines and could be rewritten by a link definition,
-  and a formula's `\style` that sets a cursor picture. A diagram with a picture node is
-  now shown as text when the note holds a web address.
+  and a formula's `\style` that sets a cursor picture. A diagram is
+  now shown as text when the note holds both a web address and a diagram node of that kind,
+  and a note with a web address or a CSS escape has every `\style` in a formula switched off.
 
 ## 1.10.0
 
