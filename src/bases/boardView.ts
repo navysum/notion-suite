@@ -4,7 +4,6 @@ import {
 	BasesPropertyId,
 	BasesView,
 	Menu,
-	Notice,
 	Plugin,
 	QueryController,
 	TFile,

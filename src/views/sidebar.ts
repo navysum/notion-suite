@@ -78,7 +78,7 @@ export class DatabaseSidebarView extends ItemView {
 			const item = list.createDiv({ cls: "nfo-sidebar-item" });
 
 			const icon = item.createSpan({ cls: "nfo-sidebar-icon" });
-			if (schema.icon) icon.setText(schema.icon);
+			if (schema.icon && this.plugin.settings.showDatabaseIcons) icon.setText(schema.icon);
 			else setIcon(icon, "table");
 
 			const text = item.createDiv({ cls: "nfo-sidebar-text" });

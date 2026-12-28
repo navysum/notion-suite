@@ -429,3 +429,12 @@ test("adding an option keeps a value that was written as a bare string", async (
 
 	assert.deepEqual(written[0], ["Work", "Urgent"], "the existing tag was thrown away");
 });
+
+/** It was added after the buttons, so the name jumped to a second line (#5). */
+test("a name is edited where it stands", () => {
+	const { container } = mount({ type: "table", db: "Tasks" } as unknown as ViewConfig);
+	const title = container.querySelector<HTMLElement>(".nfo-row-title");
+	title?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+	assert.ok(title?.nextElementSibling?.classList.contains("nfo-title-input"));
+	assert.ok(title?.parentElement?.lastElementChild?.classList.contains("nfo-row-open"));
+});

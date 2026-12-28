@@ -3,6 +3,31 @@
 All notable changes to this plugin are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- **Settings to hide the database emoji, and the name above a view.** Both are
+  under Databases in the settings. Asked for in #5.
+- **A way for other plugins and scripts to edit a database.** `api.set` makes the
+  same change a cell does, so two-way links stay in step and automations run.
+  See "For other plugins and scripts" in the README. Asked for in #3.
+
+### Changed
+
+- "Calculate" under a table only shows while the pointer is on that row. On a
+  touch screen it is always there.
+
+### Fixed
+
+- **Clicking a name to edit it moved everything.** The text box was added after
+  the buttons and wrapped onto a second line. It now sits where the name was,
+  grows as you type, and has no heavy border. Reported in #5.
+- **Linking and unlinking in quick succession could leave a link on the other
+  side,** because the second change was compared with what the note held before
+  the first. Edits now wait for each other.
+- **Renaming a note that two identical notes linked to updated only one of them.**
+
 ## 1.8.3
 
 ### Fixed
