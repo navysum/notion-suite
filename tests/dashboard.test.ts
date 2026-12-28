@@ -39,6 +39,29 @@ function makeSchema(): DatabaseSchema {
 	};
 }
 
+/** A second database, for panels that show one that is not the dashboard's own. */
+function makeProjects(): DatabaseSchema {
+	return {
+		id: "db-proj",
+		name: "Projects",
+		folder: "Projects",
+		createdAt: 0,
+		properties: [{ id: "phase", name: "Phase", type: "select", options: [] }],
+		views: [
+			{ id: "view-live", name: "Live", type: "list", databaseId: "db-proj" },
+			{ id: "view-board", name: "Their dash", type: "dashboard", databaseId: "db-proj", panels: [{ type: "list" }] },
+		],
+	};
+}
+
+const projectRows: DatabaseRow[] = ["Gamma", "Delta", "Epsilon"].map((name, i) => ({
+	path: `Projects/${name}.md`,
+	name,
+	values: { phase: "Live" },
+	ctime: i,
+	mtime: i,
+}));
+
 const rows: DatabaseRow[] = ["Alpha", "Beta"].map((name, i) => ({
 	path: `Tasks/${name}.md`,
 	name,
@@ -49,6 +72,7 @@ const rows: DatabaseRow[] = ["Alpha", "Beta"].map((name, i) => ({
 
 function mount(panels: DashboardPanel[] | undefined, { block = true } = {}) {
 	const schema = makeSchema();
+	const projects = makeProjects();
 	const container = host();
 	const persisted: Array<[string, string]> = [];
 	const parent = new Component();
@@ -63,11 +87,12 @@ function mount(panels: DashboardPanel[] | undefined, { block = true } = {}) {
 	const ctx = {
 		app: { workspace: {}, vault: { cachedRead: () => Promise.resolve("Body") } },
 		store: {
-			rows: () => rows,
+			rows: (of?: DatabaseSchema) => (of?.id === projects.id ? projectRows : rows),
 			getFile: (path: string) => ({ path }),
 			optionFor: () => undefined,
-			get: (name: string) => ([schema.name, schema.id].includes(name) ? schema : undefined),
-			all: () => [schema],
+			get: (name: string) =>
+				[schema, projects].find((each) => [each.name, each.id].includes(name)),
+			all: () => [schema, projects],
 			updateDatabase: (_id: string, mutate: (s: DatabaseSchema) => void) => {
 				mutate(schema);
 				return Promise.resolve();
@@ -81,7 +106,7 @@ function mount(panels: DashboardPanel[] | undefined, { block = true } = {}) {
 	} as unknown as ViewContext;
 	renderDatabaseView(container, ctx, config);
 	const panelEls = () => all(container, ".nfo-dash-panel");
-	return { container, config, ctx, schema, persisted, panelEls };
+	return { container, config, ctx, schema, projects, persisted, panelEls };
 }
 
 const button = (el: Element, label: string) =>
@@ -320,4 +345,90 @@ test("a group folded in a panel stays folded until its saved view changes", () =
 	ctx.refresh();
 	assert.equal(all(panelEls()[0], ".nfo-group-bar").length, 0, "the panel ignored a change to its view");
 	assert.equal(drawn(), 2);
+});
+
+// --- panels from another database ---------------------------------------------
+
+test("a panel can show another database, with its own rows", () => {
+	const { panelEls } = mount([
+		{ type: "list" },
+		{ database: "Projects", type: "list" },
+		{ database: "Projects", view: "Live" },
+		{ database: "Projects", type: "table", width: "full" },
+	]);
+	const [own, plain, saved, table] = panelEls();
+	assert.deepEqual(texts(own, ".nfo-row-title"), ["Alpha", "Beta"], "without a database, the dashboard's own");
+	assert.deepEqual(texts(plain, ".nfo-row-title"), ["Gamma", "Delta", "Epsilon"]);
+	assert.deepEqual(texts(saved, ".nfo-row-title"), ["Gamma", "Delta", "Epsilon"], "a saved view of theirs");
+	assert.ok(table.querySelector(".nfo-table"));
+	assert.deepEqual(texts(table, "th").filter((t) => t === "Phase" || t === "Status"), ["Phase"], "their properties");
+});
+
+test("a panel from another database says which one it is", () => {
+	const { panelEls } = mount([{ database: "Projects", type: "table" }, { database: "Projects", view: "Live" }, { type: "table" }]);
+	const titles = panelEls().map((p) => p.querySelector(".nfo-dash-title")?.textContent);
+	assert.deepEqual(titles, ["Projects · Table", "Projects · Live", "Table"]);
+});
+
+test("a database that does not exist is named, and the panel can be removed", () => {
+	const { panelEls, persisted } = mount([{ database: "Nope", type: "list" }, { type: "list" }]);
+	assert.match(panelEls()[0].textContent ?? "", /No database called “Nope”/);
+	assert.equal(texts(panelEls()[1], ".nfo-row-title").length, 2, "the rest of the dashboard is unharmed");
+	click(button(panelEls()[0], "Remove panel"));
+	assert.deepEqual(written(persisted), [{ type: "list" }]);
+});
+
+test("a panel's saved view is looked for in its own database, not the dashboard's", () => {
+	const { panelEls } = mount([{ database: "Projects", view: "Open work" }, { view: "Live" }]);
+	assert.match(panelEls()[0].textContent ?? "", /“Open work” no longer exists/, "that name is only in Tasks");
+	assert.match(panelEls()[1].textContent ?? "", /“Live” no longer exists/, "and this one only in Projects");
+});
+
+test("a dashboard of another database is not drawn inside this one either", () => {
+	const { panelEls } = mount([{ database: "Projects", view: "Their dash" }]);
+	assert.match(panelEls()[0].textContent ?? "", /cannot contain a dashboard/);
+});
+
+test("the database of a panel is read, kept and written back", () => {
+	const source = `database: Tasks
+view: dashboard
+panels:
+  - {"database": "Projects", "type": "board", "width": "full"}
+  - {"database": "Projects", "view": "Live"}
+  - {"database": "Projects", "chart": {"group": "phase"}}
+  - {"database": 3, "type": "list"}
+  - {"type": "list"}`;
+	const panels = parseViewBlock(source).config!.panels!;
+	assert.deepEqual(panels[0], { database: "Projects", type: "board", width: "full" });
+	assert.deepEqual(panels[1], { database: "Projects", view: "Live" });
+	assert.equal(panels[2].database, undefined, "a chart names its database inside its own keys");
+	assert.deepEqual(panels[3], { type: "list" }, "a database that is not a name is not kept");
+	assert.deepEqual(panels[4], { type: "list" });
+});
+
+test("panels of another database are added from the interface", () => {
+	const { container, persisted, panelEls } = mount(undefined);
+	click(button(container, "Add panel"));
+	assert.ok(menuTitles().includes("Projects…"), menuTitles().join());
+	assert.ok(!menuTitles().includes("Tasks…"), "the dashboard's own database is not offered as another");
+	clickMenuItem("Projects…");
+	assert.ok(menuTitles().includes("Saved view: Live"), menuTitles().join());
+	assert.ok(!menuTitles().includes("Saved view: Their dash"), "a dashboard is never offered");
+	assert.ok(!menuTitles().some((t) => /Chart|Widget/.test(t)), "charts and widgets name their own database");
+	clickMenuItem("Board view");
+	click(button(container, "Add panel"));
+	clickMenuItem("Projects…");
+	clickMenuItem("Saved view: Live");
+	assert.equal(panelEls().length, 2);
+	assert.deepEqual(written(persisted), [
+		{ database: "Projects", type: "board", width: "half" },
+		{ database: "Projects", view: "Live", width: "half" },
+	]);
+});
+
+test("changing a panel of another database keeps it in that database", () => {
+	const { persisted, panelEls } = mount([{ database: "Projects", type: "list", width: "half" }]);
+	click(button(panelEls()[0], "Change panel"));
+	clickMenuItem("Table view");
+	assert.deepEqual(written(persisted), [{ database: "Projects", type: "table", width: "half" }]);
 });

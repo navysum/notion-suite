@@ -3,7 +3,7 @@
  * grid. Each panel is drawn by the renderer that draws it anywhere else.
  */
 import { Menu, Notice, parseYaml } from "obsidian";
-import { DashboardPanel, PANEL_WIDTHS, PanelWidth, ViewConfig, VIEW_TYPES } from "../types";
+import { DashboardPanel, DatabaseSchema, PANEL_WIDTHS, PanelWidth, ViewConfig, VIEW_TYPES } from "../types";
 import { ViewContext } from "./context";
 import { parseChartBlock } from "./config";
 import { buildChartData } from "../charts/aggregate";
@@ -92,8 +92,11 @@ export function renderDashboard(
 		tool("Move later", "↓", () => swap(at + 1)).disabled = at === panels.length - 1;
 		tool("Change panel", "✎", (evt) => {
 			const keep = (next: Content) => change({ ...next, width });
+			const elsewhere = content.database === undefined ? undefined : ctx.store.get(content.database);
 			if (content.chart) editChart(ctx, content.chart, keep);
 			else if (content.widget) editWidget(ctx, content.widget, keep);
+			// A panel from another database is changed within it, not back to the dashboard's own.
+			else if (elsewhere) pickContent(ctx, evt, keep, elsewhere);
 			else pickContent(ctx, evt, keep);
 		});
 		tool("Remove panel", "×", () => save(panels.filter((_, i) => i !== at)));
@@ -109,8 +112,9 @@ export function renderDashboard(
 }
 
 function panelTitle(content: Content): string {
-	if (content.view !== undefined) return content.view;
-	if (content.type) return capital(content.type);
+	const where = content.database === undefined ? "" : `${content.database} · `;
+	if (content.view !== undefined) return where + content.view;
+	if (content.type) return where + capital(content.type);
 	if (content.chart) return "Chart";
 	return content.widget ? "Widget" : "Empty panel";
 }
@@ -150,7 +154,13 @@ function renderPanel(panel: PanelHost, ctx: ViewContext, content: Content): void
 		return;
 	}
 
-	const stored = panelView(ctx, content);
+	// A panel may show a database other than the dashboard's own, with that database's rows.
+	const target = content.database === undefined ? ctx.schema : ctx.store.get(content.database);
+	if (!target) {
+		problem(host, `No database called “${content.database}”. Change or remove this panel.`);
+		return;
+	}
+	const stored = panelView(target, content);
 	if (!stored) {
 		problem(
 			host,
@@ -168,6 +178,7 @@ function renderPanel(panel: PanelHost, ctx: ViewContext, content: Content): void
 	const view = panel.view;
 	const inner: ViewContext = {
 		...ctx,
+		schema: target,
 		embedded: true,
 		// A panel must not write its own settings into the dashboard's block.
 		persistKey: undefined,
@@ -179,8 +190,8 @@ function renderPanel(panel: PanelHost, ctx: ViewContext, content: Content): void
 }
 
 /** The view a panel shows: a saved view by name, or a plain view of one type. */
-function panelView(ctx: ViewContext, content: Content): ViewConfig | null {
-	const views = ctx.schema.views;
+function panelView(schema: DatabaseSchema, content: Content): ViewConfig | null {
+	const views = schema.views;
 	if (content.view !== undefined) {
 		const wanted = content.view.toLowerCase();
 		return (
@@ -191,10 +202,8 @@ function panelView(ctx: ViewContext, content: Content): ViewConfig | null {
 	}
 	if (!content.type) return null;
 	// Settings chosen inside the panel are saved under the same id a page uses.
-	const id = `page-${ctx.schema.id}-${content.type}`;
-	return (
-		views.find((v) => v.id === id) ?? { id, name: "", type: content.type, databaseId: ctx.schema.id }
-	);
+	const id = `page-${schema.id}-${content.type}`;
+	return views.find((v) => v.id === id) ?? { id, name: "", type: content.type, databaseId: schema.id };
 }
 
 function editChart(
@@ -229,21 +238,36 @@ function editWidget(
 	new WidgetPanelModal(ctx.app, ctx.schema, widget, (next) => onPick({ widget: next })).open();
 }
 
-/** Offer everything a panel can show. A dashboard is not among them. */
-function pickContent(ctx: ViewContext, evt: MouseEvent, onPick: (content: Content) => void): void {
+/**
+ * Offer what a panel can show: views of one database, then the other databases.
+ * With `inDatabase`, only that database's views, each remembered as being from it.
+ */
+function pickContent(
+	ctx: ViewContext,
+	evt: MouseEvent,
+	onPick: (content: Content) => void,
+	inDatabase?: DatabaseSchema
+): void {
 	const menu = new Menu();
 	const entry = (title: string, run: () => void) =>
 		menu.addItem((item) => item.setTitle(title).onClick(run));
-	for (const saved of ctx.schema.views) {
+	const from = inDatabase ?? ctx.schema;
+	const pick = inDatabase ? (content: Content) => onPick({ ...content, database: inDatabase.name }) : onPick;
+	for (const saved of from.views) {
 		if (saved.type === "dashboard" || !saved.name) continue;
-		entry(`Saved view: ${saved.name}`, () => onPick({ view: saved.name }));
+		entry(`Saved view: ${saved.name}`, () => pick({ view: saved.name }));
 	}
 	menu.addSeparator();
 	for (const type of VIEW_TYPES) {
-		if (type !== "dashboard") entry(`${capital(type)} view`, () => onPick({ type }));
+		if (type !== "dashboard") entry(`${capital(type)} view`, () => pick({ type }));
 	}
-	menu.addSeparator();
-	entry("Chart…", () => editChart(ctx, undefined, onPick));
-	entry("Widget…", () => editWidget(ctx, undefined, onPick));
+	if (!inDatabase) {
+		menu.addSeparator();
+		entry("Chart…", () => editChart(ctx, undefined, onPick));
+		entry("Widget…", () => editWidget(ctx, undefined, onPick));
+		const others = ctx.store.all().filter((each) => each.id !== ctx.schema.id);
+		if (others.length > 0) menu.addSeparator();
+		for (const other of others) entry(`${other.name}…`, () => pickContent(ctx, evt, onPick, other));
+	}
 	menu.showAtMouseEvent(evt);
 }

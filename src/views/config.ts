@@ -423,6 +423,10 @@ function parsePanels(raw: unknown): DashboardPanel[] | undefined {
 		else if (VIEW_TYPES.includes(type)) panel.type = type;
 		else if (isMap(value.chart)) panel.chart = value.chart;
 		else if (isMap(value.widget)) panel.widget = value.widget;
+		// Only a view names a database here: a chart and a widget carry theirs inside.
+		if ((panel.view !== undefined || panel.type) && typeof value.database === "string" && value.database.trim()) {
+			panel.database = value.database.trim();
+		}
 		return panel;
 	});
 }

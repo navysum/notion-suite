@@ -7,6 +7,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A dashboard can show several databases.** **Add panel** now lists the other
+  databases too, and a panel from one shows that database's rows, properties and saved
+  views, with its name in the panel's title. A chart or a widget could already name
+  another database. A panel whose database is deleted or renamed says so and can be
+  removed, and a dashboard still cannot hold another dashboard.
+
 - **A rule can wait for other things to be true, and do more than one thing.** In
   **When this changes, do that…**, **+ Only if…** adds a condition (Priority is High, is
   not High, is empty; all of them must hold), and **+ Also set…** adds another property

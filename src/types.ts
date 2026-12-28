@@ -320,6 +320,11 @@ export type PanelWidth = (typeof PANEL_WIDTHS)[number];
 export interface DashboardPanel {
 	/** Half when unset. */
 	width?: PanelWidth;
+	/**
+	 * The name of another database, for a `view` or `type` panel to show instead of
+	 * the dashboard's own. A chart or a widget names its own database in its keys.
+	 */
+	database?: string;
 	/** A saved view of the dashboard's database, by name. */
 	view?: string;
 	/** A plain view of the dashboard's database. */

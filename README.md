@@ -292,12 +292,18 @@ wheel, the buttons or the keyboard (arrows, `+`, `-`, `0` to fit). Pins that are
 close together become one, which zooms in or lists them. Rows without a usable
 location are listed under the map.
 
-**Dashboard** — several views of one database on one page, with charts and
-widgets. **Add panel** offers the database's saved views, a plain view of any
-type, a chart or a widget. Each panel has a width (one third to full), arrows to
-reorder it, ✎ to change it and × to remove it. A panel showing a saved view
-follows it by name, and says so if that view has been deleted. A dashboard cannot
-hold another dashboard.
+**Dashboard** — several views, charts and widgets on one page, from one database or
+from several. **Add panel** offers the database's saved views, a plain view of any
+type, a chart or a widget, and then each other database by name (**Projects…**), with
+its saved views and a plain view of any type. Such a panel is titled with its
+database (*Projects · Board*), shows that database's own rows and properties, and keeps
+what you change inside it (a sort, a filter, a column width) with that database's views.
+Each panel has a width (one third to full), arrows to reorder it, ✎ to change it and ×
+to remove it. A panel showing a saved view follows it by name, and says so if that view
+or that database has been deleted or renamed. A dashboard cannot hold another
+dashboard, its own database's or another's. In a block, a panel from another database
+is `{"database": "Projects", "type": "board"}` or `{"database": "Projects", "view":
+"Live"}`; a chart or a widget names its database inside its own keys, as it always did.
 
 **The map and the network.** A map shows pins on a plain grid and contacts nobody
 until you press **Show map pictures**, under a sentence naming the server. From
@@ -376,7 +382,7 @@ group: status
 | `location` | The property holding each row's coordinates on a map. | `location: place` |
 | `blocked_by` | Timeline: the relation property naming each row's blockers. | `blocked_by: blocked_by` |
 | `shift` | Timeline: move blocked rows when a blocker moves later. | `shift: true` |
-| `panels` | Dashboard panels, in order. Each has one of `view` (a saved view's name), `type`, `chart` or `widget` (the keys of those blocks), and optionally `width`: `third`, `half`, `wide`, `full`. | `panels: [{"type": "board", "width": "full"}]` |
+| `panels` | Dashboard panels, in order. Each has one of `view` (a saved view's name), `type`, `chart` or `widget` (the keys of those blocks), and optionally `database` (the name of another database, for `view` or `type`) and `width`: `third`, `half`, `wide`, `full`. | `panels: [{"type": "board", "width": "full"}]` |
 | `cover` | Which property holds the card image (gallery/board). | `cover: cover` |
 | `size` | Gallery card size: `small`, `medium`, `large`. | `size: large` |
 | `properties` | Which properties to show, in this order. | `properties: [status, due]` |
