@@ -297,3 +297,104 @@ test("a relation to a database that is gone is not guessed at", async () => {
 
 	assert.deepEqual(files["Tasks/Action.md"].lost, ["Launch"]);
 });
+
+/* ------------------------------------------------ links that spell out a path */
+
+test("a link with a path follows its own note, renamed or moved", async () => {
+	const start = () => ({
+		"Tasks/Action.md": { project: ["[[Projects/A/Launch]]", "[[Projects/B/Launch|b]]", "Launch"] },
+		"Projects/B/Launch.md": {},
+	});
+	const renamed = twoDatabases({ ...start(), "Projects/A/Go live.md": {} });
+	await renamed.store.relinkRenamed("Projects/A/Launch.md", "Projects/A/Go live.md");
+	assert.deepEqual(renamed.files["Tasks/Action.md"].project, ["[[Projects/A/Go live]]", "[[Projects/B/Launch|b]]", "Launch"]);
+
+	const moved = twoDatabases({ ...start(), "Projects/C/Launch.md": {} });
+	await moved.store.relinkRenamed("Projects/A/Launch.md", "Projects/C/Launch.md");
+	assert.deepEqual(moved.files["Tasks/Action.md"].project, ["[[Projects/C/Launch]]", "[[Projects/B/Launch|b]]", "Launch"]);
+});
+
+test("taking a title another note has spells the link out", async () => {
+	const { store, files } = twoDatabases({
+		"Tasks/Action.md": { project: ["Draft", "[[Draft|mine]]"] },
+		"Projects/A/Launch.md": {},
+		"Projects/B/Launch.md": {},
+	});
+	await store.relinkRenamed("Projects/B/Draft.md", "Projects/B/Launch.md");
+	assert.deepEqual(files["Tasks/Action.md"].project, ["[[Projects/B/Launch]]", "[[Projects/B/Launch|mine]]"]);
+});
+
+/** The database still has its old folder by then, so nothing there can be looked up. */
+test("renaming the database's own folder keeps two same-title links apart", async () => {
+	const { store, files, written } = twoDatabases({
+		"Tasks/Action.md": { project: ["[[Projects/A/Launch]]", "[[Projects/B/Launch]]", "Launch"] },
+		"Clients/A/Launch.md": {},
+		"Clients/B/Launch.md": {},
+	});
+	await Promise.all([
+		store.relinkRenamed("Projects/A/Launch.md", "Clients/A/Launch.md"),
+		store.relinkRenamed("Projects/B/Launch.md", "Clients/B/Launch.md"),
+	]);
+	assert.deepEqual(files["Tasks/Action.md"].project, ["[[Clients/A/Launch]]", "[[Clients/B/Launch]]", "Launch"]);
+	assert.deepEqual(written, ["Tasks/Action.md"], "a folder move was not handled in one go");
+
+	await Promise.all([
+		store.relinkRenamed("Clients/A/Launch.md", "Projects/A/Launch.md"),
+		store.relinkRenamed("Clients/B/Launch.md", "Projects/B/Launch.md"),
+	]);
+	assert.deepEqual(files["Tasks/Action.md"].project, ["[[Projects/A/Launch]]", "[[Projects/B/Launch]]", "Launch"]);
+});
+
+/** Two databases on a vault whose cache only catches up when told to, as Obsidian's does. */
+function laggingVault(files: Record<string, Record<string, unknown>>, unwritable = "") {
+	const { store } = twoDatabases(files);
+	const cache = structuredClone(files);
+	Object.assign((store as unknown as { app: object }).app, {
+		metadataCache: { getFileCache: (f: { path: string }) => ({ frontmatter: cache[f.path] }) },
+		fileManager: {
+			processFrontMatter: async (f: { path: string }, mutate: (fm: Record<string, unknown>) => void) => {
+				await new Promise((resolve) => setTimeout(resolve, 1));
+				if (f.path === unwritable) throw new Error("locked");
+				mutate(files[f.path]);
+			},
+		},
+	});
+	return store;
+}
+
+test("a move undone before the cache catches up is undone in the links too", async () => {
+	for (const wait of [0, 3, 30]) {
+		const files: Record<string, Record<string, unknown>> = {};
+		for (let i = 0; i < 5; i++) files[`Tasks/T${i}.md`] = { project: ["[[Projects/A/Launch]]"] };
+		const store = laggingVault(files);
+		const there = store.relinkRenamed("Projects/A/Launch.md", "Projects/X/Launch.md");
+		await new Promise((resolve) => setTimeout(resolve, wait));
+		await Promise.all([there, store.relinkRenamed("Projects/X/Launch.md", "Projects/A/Launch.md")]);
+		for (const [path, fm] of Object.entries(files)) {
+			assert.deepEqual(fm.project, ["[[Projects/A/Launch]]"], `${path}, undone after ${wait}ms`);
+		}
+	}
+});
+
+test("a rename then a move, and a swap, each end on the right note", async () => {
+	const files = { "Tasks/T.md": { project: ["[[Projects/A/Launch]]", "[[Projects/B/Launch]]"] } };
+	const store = laggingVault(files);
+	await store.relinkRenamed("Projects/A/Launch.md", "Projects/t/Launch.md");
+	await store.relinkRenamed("Projects/B/Launch.md", "Projects/A/Launch.md");
+	await store.relinkRenamed("Projects/t/Launch.md", "Projects/B/Launch.md");
+	assert.deepEqual(files["Tasks/T.md"].project, ["[[Projects/B/Launch]]", "[[Projects/A/Launch]]"]);
+
+	await Promise.all([
+		store.relinkRenamed("Projects/B/Launch.md", "Projects/B/Go.md"),
+		store.relinkRenamed("Projects/B/Go.md", "Projects/C/Go.md"),
+	]);
+	assert.deepEqual(files["Tasks/T.md"].project, ["[[Projects/C/Go]]", "[[Projects/A/Launch]]"]);
+});
+
+test("one note that cannot be written does not leave the others behind", async () => {
+	const link = () => ({ project: ["[[Projects/A/Launch]]"] });
+	const files = { "Tasks/1.md": link(), "Tasks/2.md": link(), "Tasks/3.md": link() };
+	const store = laggingVault(files, "Tasks/2.md");
+	await assert.rejects(store.relinkRenamed("Projects/A/Launch.md", "Projects/C/Launch.md"), /locked/);
+	assert.deepEqual([files["Tasks/1.md"].project, files["Tasks/3.md"].project], [["[[Projects/C/Launch]]"], ["[[Projects/C/Launch]]"]]);
+});

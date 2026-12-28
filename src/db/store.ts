@@ -12,7 +12,7 @@ import { coerce } from "./value";
 import { RowResolver } from "./resolve";
 import { csvFileName, rowsToCsv } from "./csv";
 import { nextDateFor, parseRecurrence } from "./recur";
-import { diffLinks, hasLink, withLink, withoutLink } from "./relations";
+import { indexLinks, linkChange, linkEntries, linkFor, linkTitles, mirrored, pathLink, resolveLink } from "./relations";
 import { firedBy, resolveValue } from "./automation";
 import { autoColor } from "../utils/dom";
 import { asText, linkTarget } from "../utils/text";
@@ -122,31 +122,34 @@ function isInside(folder: string, path: string): boolean {
 	return root === "" || path.startsWith(`${root}/`);
 }
 
-/** Does this frontmatter value point at the given title? */
-function mentions(value: unknown, needle: string): boolean {
-	if (value === null || value === undefined) return false;
-	const entries = Array.isArray(value) ? (value as unknown[]) : [value];
-	return entries.some((entry) => linkTarget(entry).toLowerCase() === needle);
+/** The title a path has. */
+function basename(path: string): string {
+	return path.split("/").pop()?.replace(/\.md$/, "") ?? "";
+}
+
+/** How a link names its note: a bare title or a path, lower case, without `.md`. */
+function linkName(link: unknown): string {
+	return linkTarget(link).replace(/\.md$/i, "").toLowerCase();
+}
+
+/** The path a link spells out, or "" for a bare title. */
+function linkPath(link: unknown): string {
+	const name = linkName(link);
+	return name.includes("/") ? name.replace(/^\/+/, "") : "";
 }
 
 /**
- * Rewrite references to `needle` as `to`, preserving how each one was written.
+ * Point one link at a new target, preserving how it was written.
  *
- * A value stored as `[[Old]]` comes back as `[[New]]`; a bare `Old` comes back
- * as a bare `New`. Rewriting the shape as well as the name would quietly change
- * whether Obsidian sees a link there.
+ * A value stored as `[[Old|alias]]` comes back as `[[New|alias]]`; a bare `Old`
+ * comes back as a bare `New`, unless `to` is a path, which needs the brackets.
+ * Rewriting the shape as well as the name would quietly change whether Obsidian
+ * sees a link there.
  */
-function repoint(value: unknown, needle: string, to: string): unknown {
-	const one = (entry: unknown): unknown => {
-		const text = asText(entry);
-		if (linkTarget(entry).toLowerCase() !== needle) return entry;
-		const wiki = text.match(/^(!?\[\[)([^\]|#]+)(.*)$/);
-		if (!wiki) return to;
-		// Keep an alias or heading exactly as it was; only the target moves.
-		return `${wiki[1]}${to}${wiki[3]}`;
-	};
-	if (Array.isArray(value)) return (value as unknown[]).map(one);
-	return one(value);
+function repoint(link: unknown, to: string): string {
+	const target = linkTarget(to);
+	const wiki = asText(link).match(/^(!?\[\[)([^\]|#]+)(.*)$/);
+	return wiki ? `${wiki[1]}${target}${wiki[3]}` : to;
 }
 
 /**
@@ -158,6 +161,12 @@ function repoint(value: unknown, needle: string, to: string): unknown {
 export class DatabaseStore extends Events {
 	private schemas: DatabaseSchema[] = [];
 	private notifyTimer: number | null = null;
+	/** Notes renamed or moved since links were last repointed: old name to new path. */
+	private moved = new Map<string, string>();
+	/** The last repointing; the next one waits for it, so an undo cannot overtake. */
+	private relinking: Promise<void> = Promise.resolve();
+	/** What repointing wrote, by the cached frontmatter it replaced, until the cache is reread. */
+	private relinked = new WeakMap<object, Record<string, unknown>>();
 	/** Fills in rollups and formulas, and keeps cross-database cycles finite. */
 	private resolver = new RowResolver({
 		schema: (id) => this.get(id),
@@ -386,7 +395,7 @@ export class DatabaseStore extends Events {
 		});
 
 		if (prop?.type === "relation" && prop.reverseProperty) {
-			await this.mirrorRelation(schema, prop, file.basename, previous, value);
+			await this.mirrorRelation(schema, prop, file, previous, value);
 		}
 		await this.runAutomations(schema, file, propertyId, previousAny, value);
 		this.invalidate();
@@ -407,7 +416,9 @@ export class DatabaseStore extends Events {
 		before: unknown,
 		after: unknown
 	): Promise<void> {
-		const rules = firedBy(schema.automations, propertyId, before, after);
+		const relation = schema.properties.find((p) => p.id === propertyId)?.type === "relation";
+		const reads = relation ? linkTitles(after) : after;
+		const rules = firedBy(schema.automations, propertyId, before, after, reads);
 		if (rules.length === 0) return;
 
 		await this.app.fileManager.processFrontMatter(
@@ -448,7 +459,7 @@ export class DatabaseStore extends Events {
 	private async mirrorRelation(
 		schema: DatabaseSchema,
 		prop: PropertyDef,
-		title: string,
+		file: TFile,
 		before: unknown,
 		after: unknown
 	): Promise<void> {
@@ -456,36 +467,50 @@ export class DatabaseStore extends Events {
 		const reverse = prop.reverseProperty;
 		if (!other || !reverse) return;
 
-		const { added, removed } = diffLinks(before, after);
+		const targets = indexLinks(this.folderFiles(other.folder), (note) => note.basename);
+		const { added, removed } = linkChange(targets, before, after);
 		if (added.length === 0 && removed.length === 0) return;
 
-		const index = new Map<string, TFile>();
-		for (const file of this.folderFiles(other.folder)) {
-			if (!index.has(file.basename.toLowerCase())) index.set(file.basename.toLowerCase(), file);
-		}
+		// The other side's links are read in the database they point at, which can
+		// be a wider folder than the one this edit was made in.
+		const back = this.get(other.properties.find((p) => p.id === reverse)?.relationDatabaseId ?? "");
+		const home = back && isInside(back.folder, file.path) ? back.folder : schema.folder;
+		const sources = indexLinks(this.folderFiles(home), (note) => note.basename);
+		const namesakes = (sources.get(file.basename.toLowerCase()) ?? []).filter(
+			(note) => note.path !== file.path
+		);
 
-		for (const [titles, link] of [
+		for (const [notes, linked] of [
 			[added, true],
 			[removed, false],
 		] as const) {
-			for (const name of titles) {
-				const file = index.get(name.toLowerCase());
-				if (!file) continue;
-				const current = this.readRaw(file, reverse);
-				if (link ? hasLink(current, title) : !hasLink(current, title)) continue;
+			for (const target of notes) {
+				const alsoHere = namesakes.filter((note) =>
+					linkEntries(this.readRaw(note, prop.id)).some((entry) =>
+						resolveLink(targets, entry).some((each) => each.path === target.path)
+					)
+				);
+				const next = (current: unknown): unknown[] =>
+					mirrored(current, sources, file, alsoHere, file.basename, linked);
+
+				const current = linkEntries(this.readRaw(target, reverse));
+				const wanted = next(current);
+				if (
+					wanted.length === current.length &&
+					wanted.every((entry, i) => entry === current[i])
+				) {
+					continue;
+				}
 				await this.app.fileManager.processFrontMatter(
-					file,
+					target,
 					(frontmatter: Record<string, unknown>) => {
-						const next = link
-							? withLink(frontmatter[reverse], title)
-							: withoutLink(frontmatter[reverse], title);
-						if (next.length === 0) delete frontmatter[reverse];
-						else frontmatter[reverse] = next;
+						const links = next(frontmatter[reverse]);
+						if (links.length === 0) delete frontmatter[reverse];
+						else frontmatter[reverse] = links;
 					}
 				);
 			}
 		}
-		void schema;
 	}
 
 	/**
@@ -601,10 +626,26 @@ export class DatabaseStore extends Events {
 	 * the file explorer or by another plugin, not only the ones we perform.
 	 */
 	async relinkRenamed(oldPath: string, newPath: string): Promise<void> {
-		const basename = (path: string) => path.split("/").pop()?.replace(/\.md$/, "") ?? "";
 		const from = basename(oldPath);
 		const to = basename(newPath);
-		if (!from || !to || from === to) return;
+		if (!from || !to || oldPath === newPath) return;
+
+		// Moving a folder reports every note in it at once. Whichever call gets here
+		// first takes them all, so the vault is read once and not once per note.
+		for (const [name, path] of this.moved) if (path === oldPath) this.moved.set(name, newPath);
+		this.moved.set(oldPath.replace(/\.md$/, "").toLowerCase(), newPath);
+		await new Promise((resolve) => window.setTimeout(resolve, 0));
+		const run = this.relinking.then(() => this.relink(oldPath, newPath));
+		this.relinking = run.catch(() => undefined);
+		return run;
+	}
+
+	private async relink(oldPath: string, newPath: string): Promise<void> {
+		const from = basename(oldPath);
+		const to = basename(newPath);
+		const moved = this.moved;
+		this.moved = new Map();
+		if (moved.size === 0 && from === to) return;
 
 		const needle = from.toLowerCase();
 
@@ -623,28 +664,65 @@ export class DatabaseStore extends Events {
 					file.basename.toLowerCase() === needle
 			);
 
+		const failed: unknown[] = [];
 		for (const schema of this.schemas) {
-			const keys = this.referenceKeys(schema, refersTo);
-			if (keys.length === 0) continue;
+			// What a bare title becomes, per property. The new title may be one that
+			// another note there already has, and then it needs its path.
+			const titles = new Map<string, string>();
+			for (const key of from === to ? [] : this.referenceKeys(schema, refersTo)) {
+				const relation = schema.properties.find((p) => p.id === key)?.relationDatabaseId;
+				const folder = (relation ? this.get(relation) : schema)?.folder ?? schema.folder;
+				const notes = indexLinks<{ path: string }>(this.folderFiles(folder), (note) =>
+					basename(note.path)
+				);
+				titles.set(key, linkFor(notes, { path: newPath }, to));
+			}
+			const all = this.referenceKeys(schema, () => true);
+			if (all.length === 0) continue;
+
+			const relink = (key: string, link: unknown): unknown => {
+				// A link that spells out the path means this note whoever else has its
+				// title. It stays a path: shortening it could make two links the same.
+				const path = moved.get(linkPath(link));
+				if (path) return repoint(link, pathLink(path) ?? basename(path));
+				const title = titles.get(key);
+				return title && linkName(link) === needle ? repoint(link, title) : link;
+			};
 
 			for (const file of this.folderFiles(schema.folder)) {
-				const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
-				if (!frontmatter) continue;
+				const cached = this.app.metadataCache.getFileCache(file)?.frontmatter;
+				if (!cached) continue;
+				const written = this.relinked.get(cached);
+				const frontmatter: Record<string, unknown> = written ? { ...cached, ...written } : cached;
 				// Check the in-memory cache before touching the disk: on a large
 				// vault most notes reference nothing that was renamed.
-				if (!keys.some((key) => mentions(frontmatter[key], needle))) continue;
-
-				await this.app.fileManager.processFrontMatter(
-					file,
-					(target: Record<string, unknown>) => {
-						for (const key of keys) {
-							target[key] = repoint(target[key], needle, to);
-						}
-					}
+				const keys = all.filter((key) =>
+					linkEntries(frontmatter[key]).some((link) => relink(key, link) !== link)
 				);
+				if (keys.length === 0) continue;
+
+				try {
+					await this.app.fileManager.processFrontMatter(
+						file,
+						(target: Record<string, unknown>) => {
+							const now = { ...written };
+							for (const key of keys) {
+								const value = target[key];
+								now[key] = target[key] = Array.isArray(value)
+									? (value as unknown[]).map((link) => relink(key, link))
+									: relink(key, value);
+							}
+							this.relinked.set(cached, now);
+						}
+					);
+				} catch (error) {
+					// One note that cannot be written must not leave the rest behind.
+					failed.push(error);
+				}
 			}
 		}
 		this.invalidate();
+		if (failed.length > 0) throw failed[0];
 	}
 
 	async deleteRow(rowPath: string): Promise<void> {

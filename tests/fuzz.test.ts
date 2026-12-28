@@ -28,7 +28,7 @@ import { applyFilter, applySorts, groupRows, queryRows } from "../src/db/query";
 import { collapse, gatherValues, relatedRows, indexByName } from "../src/db/rollup";
 import { csvField, rowsToCsv } from "../src/db/csv";
 import { formatCurrency } from "../src/db/currency";
-import { diffLinks, withLink, withoutLink, linkList } from "../src/db/relations";
+import { indexLinks, linkChange, mirrored } from "../src/db/relations";
 import { shouldFire, resolveValue } from "../src/db/automation";
 import { writableKey, parsePropertyId } from "../src/bases/propertyId";
 import { buildTree, descendantsOf } from "../src/db/tree";
@@ -369,16 +369,19 @@ test("two-way relation bookkeeping never throws or duplicates", () => {
 		const before = pick(r, messy);
 		const after = pick(r, messy);
 		const title = r() < 0.5 ? "Alpha" : junk(r);
-		assert.doesNotThrow(() => diffLinks(before, after));
-		assert.doesNotThrow(() => withLink(before, title));
-		assert.doesNotThrow(() => withoutLink(before, title));
+		const index = indexLinks([{ path: "A/Alpha.md" }, { path: "B/Alpha.md" }, { path: "Zeta.md" }], (n) =>
+			n.path.split("/").pop()!.slice(0, -3)
+		);
+		const zeta = { path: "Zeta.md" };
+		assert.doesNotThrow(() => linkChange(index, before, after));
+		assert.doesNotThrow(() => mirrored(before, index, { path: "A/Alpha.md" }, [], title, r() < 0.5));
 
-		// Adding then removing returns to a list with the same link set.
-		const added = withLink(before, "Zeta");
-		const removed = withoutLink(added, "Zeta");
-		assert.deepEqual(linkList(removed), linkList(before), `round trip failed for ${JSON.stringify(before)}`);
+		// Adding then removing leaves every other link exactly as it was.
+		const without = mirrored(before, index, zeta, [], "Zeta", false);
+		const added = mirrored(before, index, zeta, [], "Zeta", true);
+		assert.deepEqual(mirrored(added, index, zeta, [], "Zeta", false), without, `round trip failed for ${JSON.stringify(before)}`);
 		// Adding twice adds once.
-		assert.deepEqual(withLink(added, "Zeta"), added);
+		assert.deepEqual(mirrored(added, index, zeta, [], "Zeta", true), added);
 	}
 });
 

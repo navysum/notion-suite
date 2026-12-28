@@ -225,6 +225,15 @@ test("groupRows seeds every configured option and parks empties last", () => {
 	assert.deepEqual(groups[1].rows.map((r) => r.name), ["Bravo", "Delta"]);
 });
 
+test("groupRows names a relation column by its title but keeps the link as the key", () => {
+	const linked = {
+		...schema,
+		properties: [{ id: "project", name: "Project", type: "relation" as const }],
+	};
+	const [group] = groupRows(linked, [{ ...rows[0], values: { project: ["[[P/B/Launch|b]]"] } }], "project");
+	assert.deepEqual([group.key, group.label], ["[[P/B/Launch|b]]", "P/B/Launch"]);
+});
+
 test("groupRows puts a multi-select row in every one of its columns", () => {
 	const groups = groupRows(schema, rows, "tags");
 	const byKey = new Map(groups.map((g) => [g.key, g.rows.map((r) => r.name)]));

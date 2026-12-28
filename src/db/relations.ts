@@ -1,97 +1,178 @@
 import { linkTarget } from "../utils/text";
 
 /**
- * Relations that point both ways.
+ * Relations: which note a link means, and what its other side should say.
  *
  * A relation stores the titles of the notes it points at, which makes it
- * readable and portable but strictly one-way: link a task to a project and the
- * project has no idea. Every rollup on the project side then has nothing to
- * roll up, and keeping both lists in step by hand is exactly the bookkeeping a
- * database is supposed to remove.
+ * readable and portable. A title stops being enough when two notes in the same
+ * database share it, so such a link is stored with its folder instead,
+ * `[[Projects/B/Launch]]`. That is Obsidian's own notation: it still opens the
+ * right note in a vault without this plugin.
  *
  * A two-way relation names a property on the other database to mirror into. The
- * mirror is still an ordinary list of titles in ordinary frontmatter -- nothing
- * here invents a hidden link table -- so a vault opened without this plugin
- * still shows both sides, and a note edited by hand stays correct.
+ * mirror is an ordinary list of links in ordinary frontmatter -- nothing here
+ * invents a hidden link table.
  *
  * Everything in this file is pure. Deciding what should change is separable
- * from writing it, and it is the deciding that gets subtly wrong: a title
- * removed twice, a link that was already there added again, a list whose
- * wikilinks get flattened on the way through.
+ * from writing it, and it is the deciding that gets subtly wrong.
  */
 
-/** Read a relation cell as the list of titles it points at. */
-export function linkList(value: unknown): string[] {
-	const entries = Array.isArray(value) ? (value as unknown[]) : value ? [value] : [];
-	const out: string[] = [];
-	const seen = new Set<string>();
-	for (const entry of entries) {
-		const title = linkTarget(entry);
-		if (!title) continue;
-		const key = title.toLowerCase();
-		// The same note listed twice is one link, not two.
-		if (seen.has(key)) continue;
-		seen.add(key);
-		out.push(title);
+interface Note {
+	path: string;
+}
+
+/** Notes by every name a link may use for them, shortest to longest. */
+export type LinkIndex<T extends Note> = Map<string, T[]>;
+
+const withoutExtension = (path: string): string => path.replace(/\.md$/i, "");
+
+/**
+ * Index notes by title and by each longer form of their path.
+ *
+ * `Projects/B/Launch.md` answers to `launch`, `b/launch`, `projects/b/launch`
+ * and `/projects/b/launch`; the last one names exactly one note.
+ */
+export function indexLinks<T extends Note>(notes: T[], title: (note: T) => string): LinkIndex<T> {
+	const index: LinkIndex<T> = new Map();
+	for (const note of notes) {
+		let key = title(note).toLowerCase();
+		const keys = [key];
+		for (const folder of note.path.toLowerCase().split("/").slice(0, -1).reverse()) {
+			key = `${folder}/${key}`;
+			keys.push(key);
+		}
+		keys.push(`/${key}`);
+		for (const each of keys) {
+			const bucket = index.get(each);
+			if (bucket) bucket.push(note);
+			else index.set(each, [note]);
+		}
 	}
-	return out;
+	return index;
 }
 
-export interface LinkChange {
-	/** Titles linked by this edit that were not linked before. */
-	added: string[];
-	/** Titles that were linked before and are not any more. */
-	removed: string[];
+/**
+ * The notes a link could mean. More than one when it is a bare title that
+ * several notes share, and then nothing says which of them was meant.
+ */
+export function resolveLink<T extends Note>(index: LinkIndex<T>, link: unknown): T[] {
+	// Obsidian can be set to write `../B/Launch`; the part after the dots still finds it.
+	const target = withoutExtension(linkTarget(link)).toLowerCase().replace(/^(\.{1,2}\/)+/, "");
+	if (!target) return [];
+	// A full path wins over a deeper folder that happens to end the same way.
+	const exact = target.includes("/") ? index.get(`/${target.replace(/^\/+/, "")}`) : undefined;
+	return exact ?? index.get(target) ?? [];
 }
 
-/** What changed between two states of a relation cell. */
-export function diffLinks(before: unknown, after: unknown): LinkChange {
-	const was = linkList(before);
-	const now = linkList(after);
-	const wasKeys = new Set(was.map((t) => t.toLowerCase()));
-	const nowKeys = new Set(now.map((t) => t.toLowerCase()));
+/** A link that spells out a note's path, or null if no link can: these characters end one early. */
+export function pathLink(notePath: string): string | null {
+	const path = withoutExtension(notePath);
+	if (/[#|^[\]]/.test(path)) return null;
+	// A note at the top of the vault has no folder to tell it apart by.
+	return `[[${path.includes("/") ? path : `/${path}`}]]`;
+}
+
+/** How to write a link to a note: its title, or its path when the title is shared. */
+export function linkFor<T extends Note>(index: LinkIndex<T>, note: T, title: string): string {
+	const namesakes = index.get(title.toLowerCase()) ?? [];
+	if (!namesakes.some((other) => other.path !== note.path)) return title;
+	return pathLink(note.path) ?? title;
+}
+
+/** Read a relation cell as a list, whatever shape it was written in. */
+export function linkEntries(value: unknown): unknown[] {
+	return Array.isArray(value) ? (value as unknown[]) : value ? [value] : [];
+}
+
+/**
+ * A relation cell for formulas, sorting and rules, which compare titles: a link
+ * that spells out a path reads as its title, anything else as it was written.
+ */
+export function linkTitles(value: unknown): unknown {
+	const one = (link: unknown): unknown => {
+		const target = linkTarget(link);
+		return target.includes("/") ? withoutExtension(target).split("/").pop() : link;
+	};
+	return Array.isArray(value) ? (value as unknown[]).map(one) : one(value);
+}
+
+export interface LinkChange<T> {
+	/** Notes linked by this edit that were not linked before. */
+	added: T[];
+	/** Notes that were linked before and are not any more. */
+	removed: T[];
+}
+
+/**
+ * What changed between two states of a relation cell.
+ *
+ * A link that could mean several notes adds nothing: telling the first of them
+ * would be a guess. Taking such a link out clears it from all of them, because
+ * older versions did guess.
+ */
+export function linkChange<T extends Note>(
+	index: LinkIndex<T>,
+	before: unknown,
+	after: unknown
+): LinkChange<T> {
+	const read = (value: unknown, certain: boolean): Map<string, T> => {
+		const notes = new Map<string, T>();
+		for (const entry of linkEntries(value)) {
+			const found = resolveLink(index, entry);
+			if (certain && found.length !== 1) continue;
+			for (const note of found) notes.set(note.path, note);
+		}
+		return notes;
+	};
+	const had = read(before, true);
+	const has = read(after, false);
 	return {
-		added: now.filter((t) => !wasKeys.has(t.toLowerCase())),
-		removed: was.filter((t) => !nowKeys.has(t.toLowerCase())),
+		added: [...read(after, true).values()].filter((note) => !had.has(note.path)),
+		removed: [...read(before, false).values()].filter((note) => !has.has(note.path)),
 	};
 }
 
 /**
- * Add a title to a relation cell, leaving the rest of it exactly as written.
+ * The other side's list once `note` is linked or unlinked.
  *
- * The existing entries are returned untouched -- a `[[Wikilink]]` stays a
- * wikilink -- because the other side of a relation is somebody's note, and
- * rewriting how they chose to write it is not this feature's business.
+ * Every other entry is returned exactly as it was written -- a `[[Wikilink]]`
+ * stays a wikilink -- because the other side is somebody's note. The one
+ * exception is a bare title that `note` shares with another: `namesakes` are the
+ * others that link here, and the title is spelled out as those, so unlinking one
+ * cannot take another with it.
  */
-export function withLink(current: unknown, title: string): unknown[] {
-	const entries = Array.isArray(current) ? [...(current as unknown[])] : current ? [current] : [];
-	// The title is normalised too. These used to compare a normalised entry
-	// against a raw title, so passing `[[Zeta]]` appended it and then could
-	// never match it again: the link went in and could not be taken out.
-	const wanted = linkTarget(title).toLowerCase();
-	if (!wanted) return entries;
-	const already = entries.some((entry) => linkTarget(entry).toLowerCase() === wanted);
-	if (already) return entries;
-	return [...entries, title];
-}
+export function mirrored<T extends Note>(
+	current: unknown,
+	index: LinkIndex<T>,
+	note: T,
+	namesakes: T[],
+	title: string,
+	linked: boolean
+): unknown[] {
+	const entries = linkEntries(current);
+	const certain = entries.map((entry) => resolveLink(index, entry)).filter((n) => n.length === 1);
+	const listed = new Set(certain.map(([only]) => only.path));
 
-/** Remove a title from a relation cell, leaving the rest as written. */
-export function withoutLink(current: unknown, title: string): unknown[] {
-	const entries = Array.isArray(current) ? (current as unknown[]) : current ? [current] : [];
-	const wanted = linkTarget(title).toLowerCase();
-	if (!wanted) return entries;
-	return entries.filter((entry) => linkTarget(entry).toLowerCase() !== wanted);
-}
-
-/**
- * Whether a relation cell already points at a title.
- *
- * Used to skip a write that would change nothing: mirroring is triggered by
- * edits, and an edit that is already reflected on the other side must not
- * touch that note's file at all.
- */
-export function hasLink(current: unknown, title: string): boolean {
-	const wanted = linkTarget(title).toLowerCase();
-	if (!wanted) return false;
-	return linkList(current).some((t) => t.toLowerCase() === wanted);
+	const out: unknown[] = [];
+	let present = false;
+	for (const entry of entries) {
+		const found = resolveLink(index, entry);
+		if (!found.some((each) => each.path === note.path)) {
+			out.push(entry);
+		} else if (found.length === 1) {
+			if (linked && !present) out.push(entry);
+			present = true;
+		} else if (linked && namesakes.length === 0) {
+			// No other note links here to account for it, so it is not ours to drop.
+			out.push(entry);
+		} else {
+			for (const other of namesakes) {
+				if (listed.has(other.path)) continue;
+				listed.add(other.path);
+				out.push(linkFor(index, other, title));
+			}
+		}
+	}
+	if (linked && !present) out.push(linkFor(index, note, title));
+	return out;
 }

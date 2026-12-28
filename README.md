@@ -424,6 +424,24 @@ tasks:
   - Build the homepage
 ```
 
+If two notes in the related database have the same title, the picker shows their
+folders and the link is stored with its folder, so it always means one note:
+
+```yaml
+tasks:
+  - "[[Tasks/Website/Build the homepage]]"
+```
+
+One exception: a folder with `#`, `|`, `^`, `[` or `]` in its name cannot be part
+of an Obsidian link, so a shared title in there is stored as a plain title and
+may mean either note. Rename the folder or the note to tell them apart.
+
+**Two-way relations.** Set **Mirror it back as** on a relation and linking a row
+also links back from the other side; unlinking removes it again. This happens
+when you make the change through Notion Suite. If you edit the frontmatter by
+hand, or another plugin or script does, the other side is not updated: change it
+there too, or make the link in the relation picker instead.
+
 **Step 2 — add the rollup.** **Properties → New property…** again. Name it
 `Total hours`, type **Rollup**. Now three dropdowns appear, and they read as a
 sentence:

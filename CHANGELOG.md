@@ -3,6 +3,29 @@
 All notable changes to this plugin are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- **Two notes with the same title were treated as one.** Linking to the second
+  `Launch` told the first one instead, and when two tasks called `Action` were
+  linked to one project, unlinking one removed the other as well. A link to a
+  note that shares its title is now stored with its folder, as
+  `[[Projects/B/Launch]]`, and links written that way by hand are understood
+  everywhere. Every other link is still a plain title. Formulas, sorting and
+  automations go on reading such a link as its title. Reported in #4.
+- **The relation picker could not tell two notes with the same title apart.** It
+  now shows the folder next to each of them.
+- **Moving a note, or renaming its folder, left links that spell out its path
+  behind.** They now follow the note, as they do when it is renamed.
+- **A card dropped on a board grouped by a relation could lose its link** when
+  the linked note's name or folder has a comma in it.
+
+### Changed
+
+- The README now says that two-way links are only kept in step for changes made
+  through Notion Suite, not for edits made directly in the frontmatter.
+
 ## 1.8.2
 
 ### Fixed

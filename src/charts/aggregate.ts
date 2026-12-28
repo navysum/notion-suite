@@ -1,6 +1,7 @@
 import { Aggregation, ChartConfig, DatabaseRow, DatabaseSchema, PropertyDef } from "../types";
 import { applyFilter, findProperty } from "../db/query";
 import { formatValue, isEmpty, compareText } from "../db/value";
+import { linkTarget } from "../utils/text";
 
 export interface ChartSeries {
 	name: string;
@@ -17,7 +18,10 @@ export interface ChartData {
 function groupKeys(prop: PropertyDef | undefined, row: DatabaseRow): string[] {
 	if (!prop) return [row.name];
 	const value = row.values[prop.id];
-	if (Array.isArray(value)) return value.length === 0 ? ["No value"] : value.map(String);
+	if (Array.isArray(value)) {
+		if (value.length === 0) return ["No value"];
+		return prop.type === "relation" ? value.map(linkTarget) : value.map(String);
+	}
 	if (isEmpty(value)) return ["No value"];
 	if (typeof value === "boolean") return [value ? "Checked" : "Unchecked"];
 	if (["date", "created", "updated"].includes(prop.type)) {

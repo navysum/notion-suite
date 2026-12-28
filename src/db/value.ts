@@ -2,8 +2,9 @@ import { PropertyDef, DatabaseRow } from "../types";
 import { formatDate, parseDate, toISODate } from "../utils/dates";
 import { runFormula } from "./formula";
 import { formatUniqueId } from "./store";
-import { asText } from "../utils/text";
+import { asText, linkTarget } from "../utils/text";
 import { formatCurrency } from "./currency";
+import { linkEntries, linkTitles } from "./relations";
 
 /**
  * Coerce a raw frontmatter value into the shape the property type expects.
@@ -80,7 +81,6 @@ export function formatValue(prop: PropertyDef, value: unknown): string {
 		case "multiselect":
 		case "files":
 		case "person":
-		case "relation":
 			// A cast, not a check, used to live here. Frontmatter is
 			// hand-written and `tags: Work` is far more common than
 			// `tags: [Work]`, so a list property routinely holds a bare string
@@ -88,6 +88,9 @@ export function formatValue(prop: PropertyDef, value: unknown): string {
 			// asText already flattens a list and refuses anything that is not
 			// a scalar, which is exactly the job.
 			return asText(value);
+		case "relation":
+			// Titles, or a path where two notes share one; never the brackets.
+			return asText(linkEntries(value).map(linkTarget));
 		case "rollup":
 			return formatRollup(prop, value);
 		case "uniqueid":
@@ -179,6 +182,8 @@ export function compareValues(prop: PropertyDef, a: unknown, b: unknown): number
 			}
 			return compareText(asText(a), asText(b));
 		}
+		case "relation":
+			return compareText(asText(linkTitles(a)), asText(linkTitles(b)));
 		default:
 			return compareText(asText(a), asText(b));
 	}

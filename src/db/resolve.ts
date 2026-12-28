@@ -1,6 +1,7 @@
 import { DatabaseRow, DatabaseSchema, PropertyDef } from "../types";
 import { computeRollup, indexByName, rollupRelationProperty } from "./rollup";
 import { evaluateFormula } from "./value";
+import { linkTitles } from "./relations";
 
 /**
  * Where the resolver gets its raw material. The store implements this against
@@ -110,8 +111,12 @@ export class RowResolver {
 
 			// Build the title index once per rollup, not once per row.
 			const index = indexByName(this.rows(target));
+			const listsLinks =
+				def.rollupFunction === "show_original" &&
+				target.properties.some((p) => p.id === def.rollupProperty && p.type === "relation");
 			for (const row of rows) {
-				row.values[def.id] = computeRollup(def, row.values[relation.id], index);
+				const value = computeRollup(def, row.values[relation.id], index);
+				row.values[def.id] = listsLinks ? linkTitles(value) : value;
 			}
 		}
 	}

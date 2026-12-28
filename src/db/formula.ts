@@ -1,5 +1,6 @@
 import { PropertyDef, DatabaseRow } from "../types";
 import { parseDate, toISODate } from "../utils/dates";
+import { linkTitles } from "./relations";
 
 /**
  * The formula language.
@@ -715,7 +716,8 @@ function lookupProperty(name: string, context: Context): Value {
 		properties.find((p) => p.name.toLowerCase() === lowered) ??
 		properties.find((p) => p.id.toLowerCase() === lowered);
 	if (!prop) return null;
-	return normalizeStoredValue(context.row.values[prop.id]);
+	const value = context.row.values[prop.id];
+	return normalizeStoredValue(prop.type === "relation" ? linkTitles(value) : value);
 }
 
 /** Row values are already coerced, but frontmatter is hand-edited: stay defensive. */

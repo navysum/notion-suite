@@ -51,13 +51,22 @@ export const AUTOMATION_TOKENS: { token: string; label: string }[] = [
  * It fires on the *change*, not on the state: setting Status to Done when it
  * already said Done is not an event, and treating it as one would restamp a
  * completion date every time somebody re-picked the same option.
+ *
+ * `reads` is what the new value is matched as, where that is not how it is
+ * stored: a relation may hold a path and a rule names the title.
  */
-export function shouldFire(rule: Automation, propertyId: string, before: unknown, after: unknown): boolean {
+export function shouldFire(
+	rule: Automation,
+	propertyId: string,
+	before: unknown,
+	after: unknown,
+	reads: unknown = after
+): boolean {
 	if (rule.enabled === false) return false;
 	if (rule.when !== propertyId) return false;
 	if (asKey(before) === asKey(after)) return false;
 	if (!rule.becomes) return true;
-	return asKey(after) === asKey(rule.becomes);
+	return asKey(reads) === asKey(rule.becomes);
 }
 
 /**
@@ -95,7 +104,8 @@ export function firedBy(
 	rules: Automation[] | undefined,
 	propertyId: string,
 	before: unknown,
-	after: unknown
+	after: unknown,
+	reads: unknown = after
 ): Automation[] {
-	return (rules ?? []).filter((rule) => shouldFire(rule, propertyId, before, after));
+	return (rules ?? []).filter((rule) => shouldFire(rule, propertyId, before, after, reads));
 }
