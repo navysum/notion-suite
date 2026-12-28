@@ -14,7 +14,7 @@ import { RowResolver } from "./resolve";
 import { csvFileName, rowsToCsv } from "./csv";
 import { nextDateFor, parseRecurrence } from "./recur";
 import { indexLinks, linkChange, linkEntries, linkFor, linkTitles, mirrored, pathLink, resolveLink } from "./relations";
-import { firedBy, resolveValue } from "./automation";
+import { actionsOf, firedBy, resolveValue } from "./automation";
 import { autoColor } from "../utils/dom";
 import { asText, linkTarget } from "../utils/text";
 
@@ -510,22 +510,27 @@ export class DatabaseStore extends Events {
 	): Promise<void> {
 		const relation = schema.properties.find((p) => p.id === propertyId)?.type === "relation";
 		const reads = relation ? linkTitles(after) : after;
-		const rules = firedBy(schema.automations, propertyId, before, after, reads);
+		// A condition sees the row as the edit leaves it, a relation by its titles.
+		const read = (id: string): unknown => {
+			const value = id === propertyId ? after : this.readRaw(file, id);
+			return schema.properties.find((p) => p.id === id)?.type === "relation" ? linkTitles(value) : value;
+		};
+		const rules = firedBy(schema.automations, propertyId, before, after, reads, read);
 		if (rules.length === 0) return;
 
 		await this.app.fileManager.processFrontMatter(
 			file,
 			(frontmatter: Record<string, unknown>) => {
-				for (const rule of rules) {
-					const target = schema.properties.find((p) => p.id === rule.set);
+				for (const action of rules.flatMap(actionsOf)) {
+					const target = schema.properties.find((p) => p.id === action.set);
 					// A rule must not write a computed property: the value would
 					// be overwritten on the next read, leaving a key that looks
 					// like data and is not.
 					if (target && DERIVED_TYPES.includes(target.type)) continue;
-					const value = resolveValue(rule, target);
-					if (value === null || value === "") delete frontmatter[rule.set];
-					else frontmatter[rule.set] = value;
-					this.remember(file, rule.set, value);
+					const value = resolveValue(action, target);
+					if (value === null || value === "") delete frontmatter[action.set];
+					else frontmatter[action.set] = value;
+					this.remember(file, action.set, value);
 				}
 			}
 		);

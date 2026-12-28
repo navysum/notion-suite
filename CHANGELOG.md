@@ -7,6 +7,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **A rule can wait for other things to be true, and do more than one thing.** In
+  **When this changes, do that…**, **+ Only if…** adds a condition (Priority is High, is
+  not High, is empty; all of them must hold), and **+ Also set…** adds another property
+  for the rule to write. A rule written before keeps working as it was, and a condition
+  that cannot be read stops the rule instead of letting it write. When you change the
+  property a rule sets, its value now starts at something that property can hold, rather
+  than keeping the old one.
+
 - **More formula functions, and the `let` and `switch` the README already promised.**
   `let name = …;` and `const name = …;` name part of a formula, and `switch(value, case,
   result, …, fallback)` and `ifs(test, result, …, fallback)` pick a result and only work

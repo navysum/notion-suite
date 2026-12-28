@@ -2172,6 +2172,28 @@ body.nfo-typography hr {
 	margin: 6px 0 10px;
 }
 
+/* A condition or an extra action sits under its rule, a step in. */
+.nfo-automation-sub {
+	margin-left: 18px;
+}
+
+.nfo-automation-more {
+	display: flex;
+	gap: 12px;
+	margin: -2px 0 12px 18px;
+}
+
+.nfo-automation-add {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+}
+
+.nfo-automation-add:hover,
+.nfo-automation-add:focus-visible {
+	color: var(--text-accent);
+}
+
 /* --- Column widths, wrapping, frozen column -------------------------------- */
 
 .nfo-col-resize {

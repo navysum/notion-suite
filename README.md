@@ -736,6 +736,36 @@ and setting a property on several ticked rows (those are undone together).
 - A cell edited on a board or gallery card goes on the same list. Deleting rows, and
   moving a card or a calendar entry by dragging, are not covered.
 
+### Rules: when this changes, do that
+
+Open the **⋯** menu of a database view and choose **When this changes, do that…**.
+A rule reads as a sentence: *when* Status *becomes* Done, *set* Completed *to*
+today. It fires on a **change**, not on a state, so picking Done on a row that already
+says Done does nothing, and a completion date is stamped once.
+
+Two things make a rule do more:
+
+- **+ Only if…** adds a condition: *only if* Priority *is* High, or *is not* High, or *is*
+  empty. A rule may have several, and **all** of them must be true, as the row is after
+  the edit. For a list, such as a multi-select, one item matching is enough. A condition
+  that cannot be read (one typed into the settings file by hand and not shaped right)
+  stops the rule rather than letting it write on a guess.
+- **+ Also set…** adds another property for the same rule to write: *also set* Archived
+  *to* checked. The properties are written in the order the lines are, after the first.
+
+A rule never sets off another rule, so there are no chains and no loops, and it never
+writes a property that is worked out (a formula, a rollup, created or edited time, a
+unique ID). What a rule writes is not offered for undo; see [Undo](#undo).
+
+In the settings file the same rule looks like this, and one written before conditions
+existed keeps working:
+
+```json
+{ "when": "status", "becomes": "Done", "set": "completed", "to": "today",
+  "only": [{ "property": "priority", "is": "High" }],
+  "also": [{ "set": "archived", "to": "true" }] }
+```
+
 ### Duplicating a row
 
 Right-click a row and choose **Duplicate**. The copy sits beside the original with

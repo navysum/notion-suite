@@ -9,9 +9,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { Automation, firedBy, resolveValue, shouldFire } from "../src/db/automation";
+import { Automation, actionsOf, firedBy, holds, resolveValue, shouldFire } from "../src/db/automation";
+import { all, click, installDom } from "./dom";
+import { currentModal, openModals, pressButton } from "obsidian";
+import { AutomationModal } from "../src/ui/automationModal";
+import { fakeVault, flush } from "./fakeVault";
+import { DatabaseSchema } from "../src/types";
 import { today } from "../src/utils/dates";
 import { PropertyDef } from "../src/types";
+
+installDom();
 
 const rule = (over: Partial<Automation> = {}): Automation => ({
 	id: "r",
@@ -100,4 +107,219 @@ test("every rule watching the same change fires, in the order written", () => {
 test("a database with no rules does nothing", () => {
 	assert.deepEqual(firedBy(undefined, "status", "Doing", "Done"), []);
 	assert.deepEqual(firedBy([], "status", "Doing", "Done"), []);
+});
+
+/* ------------------------------------------------------------ conditions */
+
+const reading = (values: Record<string, unknown>) => (id: string) => values[id];
+
+test("a rule with conditions fires only while every one of them holds", () => {
+	const only = [
+		{ property: "priority", is: "High" },
+		{ property: "owner", is: "Sam" },
+	];
+	const both = reading({ priority: "High", owner: "Sam" });
+	const one = reading({ priority: "High", owner: "Alex" });
+	assert.equal(holds(only, both), true);
+	assert.equal(holds(only, one), false, "all of them, not any of them");
+	assert.equal(holds([], one), true, "no conditions is always fine");
+	assert.equal(holds(undefined, one), true);
+	assert.equal(firedBy([rule({ only })], "status", "Doing", "Done", "Done", both).length, 1);
+	assert.equal(firedBy([rule({ only })], "status", "Doing", "Done", "Done", one).length, 0);
+});
+
+test("a condition can ask for the opposite, or for nothing at all", () => {
+	assert.equal(holds([{ property: "priority", is: "High", not: true }], reading({ priority: "Low" })), true);
+	assert.equal(holds([{ property: "priority", is: "High", not: true }], reading({ priority: "High" })), false);
+	assert.equal(holds([{ property: "owner", is: "" }], reading({})), true, "an empty value means no value");
+	assert.equal(holds([{ property: "owner", is: "" }], reading({ owner: "  " })), true);
+	assert.equal(holds([{ property: "owner", is: "" }], reading({ owner: "Sam" })), false);
+	assert.equal(holds([{ property: "owner", is: "", not: true }], reading({ owner: "Sam" })), true, "has a value");
+	assert.equal(holds([{ property: "owner", is: "", not: true }], reading({ owner: [] })), false);
+});
+
+test("a condition reads a list as holding the value if any item is it", () => {
+	const tags = reading({ tags: ["urgent", "Design"] });
+	assert.equal(holds([{ property: "tags", is: "design" }], tags), true, "ignoring case");
+	assert.equal(holds([{ property: "tags", is: "later" }], tags), false);
+	assert.equal(holds([{ property: "tags", is: "later", not: true }], tags), true);
+	assert.equal(holds([{ property: "tags", is: "" }], reading({ tags: [] })), true);
+	assert.equal(holds([{ property: "ok", is: "true" }], reading({ ok: true })), true, "a checkbox");
+	assert.equal(holds([{ property: "n", is: "3" }], reading({ n: 3 })), true, "a number");
+});
+
+test("a condition is no event: the edit still has to be a change", () => {
+	const only = [{ property: "priority", is: "High" }];
+	assert.equal(firedBy([rule({ only })], "status", "Done", "Done", "Done", reading({ priority: "High" })).length, 0);
+});
+
+test("conditions that are not readable stop the rule rather than letting it write", () => {
+	const read = reading({ priority: "High" });
+	for (const only of ["High", 3, {}, [null], [3], [{}], [{ property: 3, is: "x" }], [{ property: "priority" }]]) {
+		assert.equal(holds(only as never, read), false, JSON.stringify(only));
+	}
+	assert.equal(firedBy([rule({ only: "High" as never })], "status", "Doing", "Done").length, 0);
+});
+
+/* --------------------------------------------------------------- actions */
+
+test("a rule may write several properties, the first one it names and then the others", () => {
+	const several = rule({ set: "completed", to: "today", also: [{ set: "archived", to: "true" }, { set: "owner", to: "" }] });
+	assert.deepEqual(actionsOf(several), [
+		{ set: "completed", to: "today" },
+		{ set: "archived", to: "true" },
+		{ set: "owner", to: "" },
+	]);
+	assert.deepEqual(actionsOf(rule()), [{ set: "completed", to: "today" }], "a rule as it was before");
+});
+
+test("an action that is not readable is left out", () => {
+	const bad = rule({ also: "x" as never });
+	assert.deepEqual(actionsOf(bad), [{ set: "completed", to: "today" }]);
+	const mixed = rule({ also: [null, {}, { set: 3, to: "x" }, { set: "owner" }, { set: "archived", to: "true" }] as never });
+	assert.deepEqual(actionsOf(mixed), [{ set: "completed", to: "today" }, { set: "archived", to: "true" }]);
+	assert.equal(actionsOf(rule({ set: 3 as never })).length, 0, "a rule with no readable target writes nothing");
+});
+
+/* ------------------------------------------------------ through the store */
+
+const tasks = (rules: Automation[]): DatabaseSchema => ({
+	id: "tasks",
+	name: "Tasks",
+	folder: "Tasks",
+	createdAt: 0,
+	views: [],
+	automations: rules,
+	properties: [
+		{ id: "status", name: "Status", type: "select", options: [{ name: "Todo" }, { name: "Done" }] },
+		{ id: "priority", name: "Priority", type: "select", options: [{ name: "High" }, { name: "Low" }] },
+		{ id: "completed", name: "Completed", type: "date" },
+		{ id: "archived", name: "Archived", type: "checkbox" },
+		{ id: "owner", name: "Owner", type: "text" },
+		{ id: "total", name: "Total", type: "formula", formula: "1" },
+	],
+});
+
+test("through the store, a rule with a condition and two actions does both or neither", async () => {
+	const schema = tasks([
+		rule({ only: [{ property: "priority", is: "High" }], also: [{ set: "archived", to: "true" }, { set: "owner", to: "" }] }),
+	]);
+	const vault = fakeVault([schema], {
+		"Tasks/a.md": { status: "Todo", priority: "High", owner: "Sam" },
+		"Tasks/b.md": { status: "Todo", priority: "Low", owner: "Sam" },
+	});
+	await vault.store.setValue(schema, "Tasks/a.md", "status", "Done");
+	await vault.store.setValue(schema, "Tasks/b.md", "status", "Done");
+	await flush();
+	const a = vault.frontmatter("Tasks/a.md")!;
+	assert.equal(a.completed, today(), "the first action");
+	assert.equal(a.archived, true, "the second");
+	assert.equal(a.owner, undefined, "the third, which clears it");
+	const b = vault.frontmatter("Tasks/b.md")!;
+	assert.equal(b.completed, undefined, "a low priority task is left alone");
+	assert.equal(b.archived, undefined);
+	assert.equal(b.owner, "Sam");
+});
+
+test("through the store, a condition can name the property being edited", async () => {
+	const schema = tasks([rule({ becomes: "", only: [{ property: "status", is: "Done" }], set: "archived", to: "true" })]);
+	const vault = fakeVault([schema], { "Tasks/a.md": { status: "Todo" } });
+	await vault.store.setValue(schema, "Tasks/a.md", "status", "Done");
+	assert.equal(vault.frontmatter("Tasks/a.md")!.archived, true, "it sees the new value, not the old one");
+});
+
+test("through the store, a computed property is never written, and the other actions still run", async () => {
+	const schema = tasks([rule({ set: "total", to: "5", also: [{ set: "archived", to: "true" }] })]);
+	const vault = fakeVault([schema], { "Tasks/a.md": { status: "Todo" } });
+	await vault.store.setValue(schema, "Tasks/a.md", "status", "Done");
+	const a = vault.frontmatter("Tasks/a.md")!;
+	assert.equal(a.total, undefined);
+	assert.equal(a.archived, true);
+});
+
+test("through the store, what a rule writes does not set off another rule", async () => {
+	const schema = tasks([
+		rule({ id: "one", set: "priority", to: "Low", also: [{ set: "owner", to: "Pat" }] }),
+		rule({ id: "two", when: "priority", becomes: "Low", set: "archived", to: "true" }),
+	]);
+	const vault = fakeVault([schema], { "Tasks/a.md": { status: "Todo", priority: "High" } });
+	await vault.store.setValue(schema, "Tasks/a.md", "status", "Done");
+	const a = vault.frontmatter("Tasks/a.md")!;
+	assert.equal(a.priority, "Low");
+	assert.equal(a.owner, "Pat");
+	assert.equal(a.archived, undefined, "no chains");
+});
+
+/* ------------------------------------------------------------- the editor */
+
+const choose = (el: HTMLElement | undefined, value: string) => {
+	const select = el as HTMLSelectElement;
+	select.value = value;
+	select.dispatchEvent(new Event("change", { bubbles: true }));
+};
+
+test("the editor adds a condition and an action to a rule, and saves them", async () => {
+	const schema = tasks([rule({ id: "r1" })]);
+	const vault = fakeVault([schema]);
+	openModals.length = 0;
+	let saved = 0;
+	new AutomationModal(vault.app as never, vault.store, vault.store.get("tasks")!, () => saved++).open();
+	const body = (currentModal() as unknown as { contentEl: HTMLElement }).contentEl;
+
+	click(all(body, ".nfo-automation-add").find((el) => el.textContent?.startsWith("+ Only if")));
+	click(all(body, ".nfo-automation-add").find((el) => el.textContent?.startsWith("+ Also set")));
+	const sub = all(body, ".nfo-automation-sub");
+	assert.equal(sub.length, 2, "one line for the condition and one for the action");
+
+	const condition = sub[0];
+	choose(condition.querySelectorAll("select")[0] as HTMLElement, "priority");
+	const again = all(body, ".nfo-automation-sub")[0];
+	assert.equal(again.querySelectorAll("select").length, 3, "a property, is or is not, and its choices");
+	choose(again.querySelectorAll("select")[2] as HTMLElement, "High");
+
+	const action = all(body, ".nfo-automation-sub")[1];
+	choose(action.querySelectorAll("select")[0] as HTMLElement, "archived");
+	const sameAction = all(body, ".nfo-automation-sub")[1];
+	choose(sameAction.querySelectorAll("select")[1] as HTMLElement, "false");
+
+	pressButton("Save");
+	await flush();
+	const stored = vault.store.get("tasks")!.automations![0];
+	assert.deepEqual(stored.only, [{ property: "priority", is: "High" }]);
+	assert.deepEqual(stored.also, [{ set: "archived", to: "false" }]);
+	assert.equal(stored.set, "completed", "what it already did is unchanged");
+	assert.equal(saved, 1);
+});
+
+test("the editor shows a saved rule's conditions and actions, and removes them", async () => {
+	const schema = tasks([
+		rule({ id: "r1", only: [{ property: "priority", is: "High", not: true }], also: [{ set: "owner", to: "Pat" }] }),
+	]);
+	const vault = fakeVault([schema]);
+	openModals.length = 0;
+	new AutomationModal(vault.app as never, vault.store, vault.store.get("tasks")!, () => undefined).open();
+	const body = (currentModal() as unknown as { contentEl: HTMLElement }).contentEl;
+	const sub = all(body, ".nfo-automation-sub");
+	assert.equal(sub.length, 2);
+	assert.equal((sub[0].querySelectorAll("select")[1] as HTMLSelectElement).value, "not", "is not");
+	assert.equal((sub[0].querySelectorAll("select")[2] as HTMLSelectElement).value, "High");
+	assert.equal((sub[1].querySelector("input") as HTMLInputElement).value, "Pat");
+
+	click(sub[0].querySelector(".nfo-filter-remove"));
+	click(all(body, ".nfo-automation-sub")[0].querySelector(".nfo-filter-remove"));
+	pressButton("Save");
+	await flush();
+	const stored = vault.store.get("tasks")!.automations![0];
+	assert.equal(stored.only, undefined, "no empty list is kept");
+	assert.equal(stored.also, undefined);
+});
+
+test("opening and saving a rule that was written before conditions existed changes nothing", async () => {
+	const before = rule({ id: "r1", to: "2026-01-01", set: "completed" });
+	const vault = fakeVault([tasks([{ ...before }])]);
+	openModals.length = 0;
+	new AutomationModal(vault.app as never, vault.store, vault.store.get("tasks")!, () => undefined).open();
+	pressButton("Save");
+	await flush();
+	assert.deepEqual(vault.store.get("tasks")!.automations![0], before);
 });

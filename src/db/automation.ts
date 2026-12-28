@@ -10,10 +10,12 @@ import { today } from "../utils/dates";
  * shape is the same: something changed, so something else should change too.
  *
  * Rules are deliberately small. There is no condition language, no chaining,
- * no scripting: a rule watches one property, matches one value, and sets one
- * other property. Anything cleverer than that is a formula's job, and a
- * formula is already here, already safe, and already computed on read rather
- * than written into somebody's notes.
+ * no scripting: a rule watches one property and matches one value. It may ask
+ * that other properties hold given values at that moment (`only`, every one of
+ * them), and it sets one property or several (`set`, then `also`). Anything
+ * cleverer than that is a formula's job, and a formula is already here,
+ * already safe, and already computed on read rather than written into
+ * somebody's notes.
  */
 
 export interface Automation {
@@ -34,6 +36,60 @@ export interface Automation {
 	 * written literally, and `""` clears the property.
 	 */
 	to: string;
+	/**
+	 * Other properties that must hold a value, as the row is once the edit is
+	 * made. All of them, not any. A rule with one that cannot be read does not
+	 * fire: writing on a guess is worse than not writing.
+	 */
+	only?: Condition[];
+	/** More properties to write, after `set`, each with its own value. */
+	also?: Action[];
+}
+
+/** "Priority is High": a property holding a value, or with `not`, not holding it. */
+export interface Condition {
+	property: string;
+	/** Empty means no value at all. For a list, any one item being it is enough. */
+	is: string;
+	not?: boolean;
+}
+
+/** One property to write, and what to write into it. */
+export interface Action {
+	set: string;
+	to: string;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === "object" && value !== null;
+
+const isAction = (value: unknown): value is Action =>
+	isObject(value) && typeof value.set === "string" && typeof value.to === "string";
+
+/**
+ * Whether every condition holds. `read` gives a property's value in the row as
+ * it is after the edit. Rules are typed by hand into a settings file, so a
+ * condition that is not shaped right fails the whole list.
+ */
+export function holds(only: unknown, read: (propertyId: string) => unknown): boolean {
+	if (only === undefined) return true;
+	if (!Array.isArray(only)) return false;
+	return only.every((condition: unknown) => {
+		if (!isObject(condition) || typeof condition.property !== "string" || typeof condition.is !== "string") {
+			return false;
+		}
+		const value = read(condition.property);
+		const items = (Array.isArray(value) ? value : [value]).filter((item) => asText(item).trim() !== "");
+		const wanted = asKey(condition.is.trim());
+		const found = wanted === "" ? items.length === 0 : items.some((item) => asKey(item) === wanted);
+		return condition.not === true ? !found : found;
+	});
+}
+
+/** What a rule writes, in order: its `set`, then each readable `also`. */
+export function actionsOf(rule: Automation): Action[] {
+	const first: Action[] = isAction({ set: rule.set, to: rule.to }) ? [{ set: rule.set, to: rule.to }] : [];
+	return [...first, ...(Array.isArray(rule.also) ? rule.also.filter(isAction) : [])];
 }
 
 /** The values `to` understands beyond a literal. */
@@ -75,7 +131,7 @@ export function shouldFire(
  * Returns null to mean "clear it", which is distinct from writing the string
  * "null" and from the rule not firing at all.
  */
-export function resolveValue(rule: Automation, prop: PropertyDef | undefined): unknown {
+export function resolveValue(rule: Pick<Automation, "to">, prop: PropertyDef | undefined): unknown {
 	const raw = rule.to.trim();
 	const lower = raw.toLowerCase();
 
@@ -105,7 +161,11 @@ export function firedBy(
 	propertyId: string,
 	before: unknown,
 	after: unknown,
-	reads: unknown = after
+	reads: unknown = after,
+	/** A property's value in the row once the edit is made, for conditions. */
+	read: (propertyId: string) => unknown = () => undefined
 ): Automation[] {
-	return (rules ?? []).filter((rule) => shouldFire(rule, propertyId, before, after, reads));
+	return (rules ?? []).filter(
+		(rule) => shouldFire(rule, propertyId, before, after, reads) && holds(rule.only, read)
+	);
 }

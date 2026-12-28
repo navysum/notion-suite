@@ -114,7 +114,7 @@ export function buttonValue(
 			if (prop.type === "relation" || prop.type === "files") {
 				return raw.split(",").map((part) => part.trim()).filter(Boolean);
 			}
-			const value = resolveValue({ id: "", when: "", set: prop.id, to: raw }, prop);
+			const value = resolveValue({ to: raw }, prop);
 			if (value === null) throw new Error(`“${raw}” is not a value ${prop.name} can hold.`);
 			return value;
 		}
