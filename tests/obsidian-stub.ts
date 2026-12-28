@@ -103,8 +103,12 @@ export class Events {
 }
 
 export const normalizePath = (p: string): string => p;
+/** Every notice shown, oldest first. */
+export const notices: string[] = [];
 export class Notice {
-	constructor(public message: string) {}
+	constructor(public message: string) {
+		notices.push(message);
+	}
 }
 export class TFile {}
 export class MarkdownView {}
@@ -115,6 +119,9 @@ export class FuzzySuggestModal {}
 export class Plugin {}
 export class MarkdownRenderChild {}
 export class TFolder {}
+export class MarkdownRenderer {}
+export class EditorSuggest {}
+export class BasesView {}
 /**
  * Menus, real enough to drive.
  *
@@ -256,9 +263,11 @@ export function currentModal(): Modal {
 /** Press the button with this label on the open dialog. */
 export function pressButton(label: string): void {
 	const modal = currentModal() as Modal & { buttons?: StubButton[] };
-	const button = (modal.buttons ?? []).find((b) => b.label === label);
+	// A dialog that redraws itself leaves its old buttons behind in the record.
+	const present = (modal.buttons ?? []).filter((b) => !b.disabled && inDialog(modal, b.settingEl));
+	const button = present.find((b) => b.label === label);
 	if (!button) {
-		const labels = (modal.buttons ?? []).map((b) => b.label).join(", ");
+		const labels = present.map((b) => b.label).join(", ");
 		throw new Error(`no button called "${label}". Present: ${labels || "none"}`);
 	}
 	button.handler?.();
@@ -280,6 +289,33 @@ export function typeInto(value: string, placeholder?: string): void {
 	}
 	field.value = value;
 	field.handler?.(value);
+}
+
+/** Flip the switch with this name on the open dialog. */
+export function flip(name: string, on: boolean): void {
+	const modal = currentModal() as Modal & { toggles?: StubToggle[] };
+	const present = (modal.toggles ?? []).filter((t) => inDialog(modal, t.settingEl));
+	const toggle = present.find((t) => t.name === name);
+	if (!toggle) throw new Error(`no switch "${name}". Present: ${present.map((t) => t.name).join(", ")}`);
+	toggle.handler?.(on);
+}
+
+function inDialog(modal: Modal, el: HTMLElement | undefined): boolean {
+	return typeof modal.contentEl.contains !== "function" || contains(modal.contentEl, el);
+}
+
+class StubToggle {
+	name = "";
+	settingEl?: HTMLElement;
+	toggleEl = makeEl();
+	handler?: (on: boolean) => void;
+	setValue(): this {
+		return this;
+	}
+	onChange(handler: (on: boolean) => void): this {
+		this.handler = handler;
+		return this;
+	}
 }
 
 interface StubText {
@@ -314,6 +350,8 @@ interface StubButton {
 	label: string;
 	cta: boolean;
 	warning: boolean;
+	disabled?: boolean;
+	settingEl?: HTMLElement;
 	handler?: () => void;
 }
 
@@ -321,7 +359,13 @@ class StubButtonComponent implements StubButton {
 	label = "";
 	cta = false;
 	warning = false;
+	disabled = false;
+	settingEl?: HTMLElement;
 	handler?: () => void;
+	setDisabled(on: boolean): this {
+		this.disabled = on;
+		return this;
+	}
 	setButtonText(text: string): this {
 		this.label = text;
 		return this;
@@ -352,14 +396,27 @@ class StubButtonComponent implements StubButton {
  * about which handler runs, not about how a text field looks.
  */
 export class Setting {
-	private owner: { buttons?: StubButton[]; texts?: StubText[] } | undefined;
+	private owner: { buttons?: StubButton[]; texts?: StubText[]; toggles?: StubToggle[] } | undefined;
+	private name = "";
+	settingEl = makeEl();
+	infoEl = makeEl();
 	constructor(containerEl?: unknown) {
 		this.owner = ownerOf(containerEl);
+		if (typeof HTMLElement === "undefined" || !(containerEl instanceof HTMLElement)) return;
+		containerEl.appendChild(this.settingEl);
+		this.settingEl.appendChild(this.infoEl);
 	}
-	setName(): this {
+	setName(name: string): this {
+		this.name = name;
+		this.infoEl.createDiv({ cls: "setting-item-name", text: name });
 		return this;
 	}
-	setDesc(): this {
+	setDesc(desc: unknown): this {
+		this.infoEl.createDiv({ cls: "setting-item-description", text: String(desc) });
+		return this;
+	}
+	setErrorMessage(message: string | null): this {
+		if (message) this.settingEl.createDiv({ cls: "setting-item-error", text: message });
 		return this;
 	}
 	setHeading(): this {
@@ -381,7 +438,13 @@ export class Setting {
 	addTextArea(): this {
 		return this;
 	}
-	addToggle(): this {
+	addToggle(callback: (toggle: StubToggle) => void): this {
+		const toggle = new StubToggle();
+		toggle.name = this.name;
+		toggle.settingEl = this.settingEl;
+		callback(toggle);
+		if (typeof this.settingEl.appendChild === "function") this.settingEl.appendChild(toggle.toggleEl);
+		if (this.owner) (this.owner.toggles ??= []).push(toggle);
 		return this;
 	}
 	addDropdown(): this {
@@ -389,6 +452,7 @@ export class Setting {
 	}
 	addButton(callback: (button: StubButtonComponent) => void): this {
 		const button = new StubButtonComponent();
+		button.settingEl = this.settingEl;
 		callback(button);
 		if (this.owner) {
 			this.owner.buttons = this.owner.buttons ?? [];

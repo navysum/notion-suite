@@ -3,6 +3,26 @@
 All notable changes to this plugin are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- **A setup window for new installs.** It offers a quick setup, or a full one where
+  you pick your databases, how things look and what goes on the start page, and see
+  a list of everything before any of it happens. It opens once, only in a vault with
+  no databases. The command "Set up…" and a button in the settings open it again.
+
+### Changed
+
+- "Set up an example database and page" no longer makes a second Tasks database, or
+  uses a folder that is already there.
+
+### Fixed
+
+- **The "Next due" countdown on the start page never found a date.** It named the
+  due property in the wrong place. Pages made before this can be fixed by changing
+  `date: due` to `date_property: due` in that block.
+
 ## 1.9.0
 
 ### Added

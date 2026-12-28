@@ -128,6 +128,21 @@ bundle is what that check exists to catch.
 
 You should now see a database icon in the left ribbon.
 
+### The first time you turn it on
+
+In a vault with no databases yet, a setup window opens once:
+
+- **Quick setup** makes a Tasks database with three example rows, and a start page
+  that shows them as counts, a board, a table and a chart.
+- **Full setup** lets you pick your databases and their folder, how things look, and
+  what goes on the start page. The last step lists everything it will do.
+- **Not now** closes it.
+
+Nothing is made or changed until you press **Quick setup**, or **Set it up** at the
+end of the full setup. A database, folder or start page that already exists is left
+alone. To open it again, run the command **Set up…** or use **Set up Notion Suite…**
+in the settings.
+
 ---
 
 ## 3. Your first database, step by step
@@ -891,6 +906,7 @@ provably the code you are running.
   your own notes stay.
 - **Name above a view** — turn off to hide the name and row count above a view
   placed in a note.
+- **Set up Notion Suite…** — opens the setup window from your first day again.
 - **Import an existing folder** — turn any folder of notes into a database.
 - **Your databases** — copy a view block for any database, or remove a database
   definition. Removing only forgets the schema; **your notes are never deleted**.
@@ -901,6 +917,8 @@ Bind any of these to a key in Settings → Hotkeys.
 
 | Command | What it does |
 | --- | --- |
+| Set up… | The setup window: databases, look and start page |
+| Set up an example database and page | The quick setup, without the window |
 | Show the databases sidebar | Opens the sidebar |
 | Open a database | Jumps to a full-page database |
 | New database | The create dialog |
@@ -1049,6 +1067,8 @@ src/
     pageStyleModal.ts   page icon/cover starting points
     pageBanner.ts    page icons and covers
     templates.ts     the nine starter databases
+    setupModal.ts    the setup window
+    starter.ts       carrying out a setup, and the start page
   utils/
     async.ts         fire-and-forget work that reports its failures
     dates.ts         ISO YYYY-MM-DD date helpers
@@ -1079,6 +1099,7 @@ tests/
   run.mjs            bundles the suite and runs it once per time zone (UTC, New York, Berlin)
   dom.ts             a DOM plus Obsidian's element helpers
   obsidian-stub.ts   a stand-in for the Obsidian API
+  setup.test.ts      the setup window: what it makes, and what it leaves alone
 ```
 
 `tests/dom.ts` gives the suite a real document and the helper methods Obsidian
