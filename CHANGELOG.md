@@ -9,6 +9,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 - **A rule's condition on a relation** can be typed as a link or a path (`[[Alpha]]`,
   `Projects/Alpha`) and still means the note's title.
+  A condition that names no note (`Projects/`, `[[]]`) matches nothing, as before, and is
+  not read as "empty".
 - **A synced block's editor**, after *Save over it*, no longer keeps showing what the
   original said if you type while that save is under way.
 

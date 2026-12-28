@@ -422,6 +422,11 @@ test("through the store, a condition on a relation reads the titles, however the
 	// The title in the rule may be typed as a link too.
 	assert.equal(await fires([{ property: "project", is: "[[Alpha]]" }], "[[Alpha]]"), true, "a link typed into the rule");
 	assert.equal(await fires([{ property: "project", is: "Projects/Alpha", not: true }], ["[[Alpha]]"]), false, "a path typed into the rule");
+	// A condition with no usable title names nothing: it is not "empty".
+	for (const is of ["Projects/", "[[]]", "[[#Heading]]"]) {
+		assert.equal(await fires([{ property: "project", is }], undefined), false, `"${is}" matched a row with no project`);
+	}
+	assert.equal(await fires([{ property: "project", is: "" }], undefined), true, "empty still means empty");
 });
 
 test("through the store, a condition on a computed property stops the rule", async () => {

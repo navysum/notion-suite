@@ -536,7 +536,7 @@ export class DatabaseStore extends Events {
 						only: (rule.only as unknown[]).map((condition) => {
 							const c = condition as { property?: unknown; is?: unknown };
 							return typeof c?.property === "string" && relations.has(c.property) && typeof c.is === "string"
-								? { ...c, is: linkNames([c.is])[0] ?? "" }
+								? { ...c, is: linkNames([c.is])[0] ?? c.is }
 								: condition;
 						}) as typeof rule.only,
 					}

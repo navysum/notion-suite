@@ -109,31 +109,50 @@ const servers = [];
 let failures = 0;
 let ws;
 
+let finishing = false;
+const removeTemp = () => {
+	try {
+		fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+	} catch (error) {
+		console.error(`Could not remove ${tmp}: ${error.message}`);
+	}
+};
 async function finish(code) {
+	if (finishing) return;
+	finishing = true;
 	try {
 		ws?.close();
 	} catch {
 		/* already closed */
 	}
 	for (const server of servers) server.close();
+	// Ask the app to close, give it a few seconds, then make it.
+	const gone = new Promise((resolve) => app.once("exit", resolve));
 	app.kill();
-	await sleep(500);
-	fs.rmSync(tmp, { recursive: true, force: true });
+	if ((await Promise.race([gone.then(() => true), sleep(5000).then(() => false)])) === false) {
+		app.kill("SIGKILL");
+		await Promise.race([gone, sleep(2000)]);
+	}
+	removeTemp();
 	process.exit(code);
 }
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => void finish(1));
 // Output piped into something that closed early ends the run, cleanly.
-process.stdout.on("error", () => process.exit(1));
+process.stdout.on("error", () => void finish(1));
 // Whatever ended the run, never leave the app or the folder behind.
 process.on("exit", () => {
-	app.kill();
-	fs.rmSync(tmp, { recursive: true, force: true });
+	app.kill("SIGKILL");
+	removeTemp();
 });
 // A check that cannot even run is a failure, and the app must still be closed.
 process.on("uncaughtException", (error) => {
 	console.error(error);
-	void ev(`return document.querySelector(".workspace-leaf.mod-active")?.innerText.slice(0,600)`)
-		.then((text) => console.error(`The window showed:\n${text}`))
+	// A page that no longer answers must not stop the cleanup.
+	Promise.race([
+		ev(`return document.querySelector(".workspace-leaf.mod-active")?.innerText.slice(0,600)`),
+		sleep(3000),
+	])
+		.then((text) => text && console.error(`The window showed:\n${text}`))
 		.catch(() => undefined)
 		.finally(() => void finish(1));
 });
@@ -166,6 +185,12 @@ let counter = 0;
 const waiting = new Map();
 const listeners = [];
 function listen() {
+	ws.onclose = () => {
+		for (const [id, reply] of waiting) {
+			waiting.delete(id);
+			reply.fail?.(new Error("Obsidian closed the connection"));
+		}
+	};
 	ws.onmessage = (message) => {
 		const data = JSON.parse(message.data);
 		if (waiting.has(data.id)) {
@@ -175,10 +200,16 @@ function listen() {
 		for (const listener of listeners) listener(data);
 	};
 }
+/** One command to the page. It fails, rather than waiting for ever, if the page never answers or goes away. */
 const send = (method, params) =>
-	new Promise((resolve) => {
+	new Promise((resolve, reject) => {
 		const id = ++counter;
-		waiting.set(id, resolve);
+		const timer = setTimeout(() => {
+			waiting.delete(id);
+			reject(new Error(`${method} got no answer in 60 seconds`));
+		}, 60_000);
+		waiting.set(id, (data) => (clearTimeout(timer), resolve(data)));
+		waiting.get(id).fail = (error) => (clearTimeout(timer), reject(error));
 		ws.send(JSON.stringify({ id, method, params }));
 	});
 
@@ -281,6 +312,10 @@ await send("Network.enable", {});
 listeners.push((data) => {
 	if (data.method === "Network.requestWillBeSent" && /^https?:/.test(data.params.request.url)) requests.push(data.params.request.url);
 });
+// This sees what the page asks for, such as map pictures. It does not see requestUrl,
+// which Obsidian sends from outside the page (checked: a request to a local server
+// does not appear here), so a search that went out would not show up in this list.
+// What stops a search is shown by the refusals below, which throw before any request.
 const leftTheApp = () => requests.filter((url) => !/^app:|^file:|^data:|obsidian\.md/.test(url) && !/^https?:\/\/127\.0\.0\.1/.test(url));
 
 /* ---------------------------------------------------------------- calendar */
@@ -407,7 +442,7 @@ await clickAt(visible(".nfo-map-search"));
 await typeText("Eiffel Tower");
 await clickAt(finderButton);
 await sleep(400);
-ok("nothing was asked before agreeing", (await ev(`return asked.length`)) === 0 && leftTheApp().length === 0, leftTheApp());
+ok("nothing was asked before agreeing", (await ev(`return asked.length`)) === 0, await ev(`return asked`));
 const banner = (await ev(`return ${visible(".nfo-map-search-consent")}?.innerText`)) ?? "";
 ok("the question names the server and what is sent", /nominatim\.openstreetmap\.org/.test(banner) && /what you type/.test(banner), banner);
 await clickAt(`[...document.querySelectorAll(".nfo-map-search-consent button")].find(e=>e.innerText==="Not now")`);
@@ -427,7 +462,7 @@ await typeText("Big Ben");
 await enter();
 await sleep(600);
 ok("Enter searches with no second question", await ev(`return asked.length===1&&/Big%20Ben/.test(asked[0])`), await ev(`return asked`));
-ok("no map picture was requested (pictures were not agreed)", leftTheApp().length === 0, leftTheApp());
+ok("no map picture was requested by the page (pictures were not agreed)", leftTheApp().length === 0, leftTheApp());
 
 const tryFind = (consent, url, setting) =>
 	ev(
@@ -441,7 +476,6 @@ ok("consent for another server: refused", /not agreed/.test(await tryFind("other
 ok("consent but a url for another host: refused", /not agreed/.test(await tryFind("nominatim.openstreetmap.org", "https://evil.example/?q=x")));
 ok("consent but the setting now names another server: refused", /not agreed/.test(await tryFind("nominatim.openstreetmap.org", NOMINATIM, "https://other.example/s?q={q}")));
 await ev(`P.settings.mapSearchUrl="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q={q}"; P.settings.mapSearchConsent=""; await P.saveSettings()`);
-ok("no request left the app during the refusals", leftTheApp().length === 0, leftTheApp());
 
 /* ----------------------------------------------------------------- formulas */
 
