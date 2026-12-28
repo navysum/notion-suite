@@ -670,7 +670,8 @@ A few things to know:
 - **`date` is the day of the month and `day` is the day of the week**, Monday as 1 and
   Sunday as 7, as in Notion. `month` counts January as 1.
 - **`round(x, places)` rounds half up**, so `round(1.005, 2)` is `1.01`; a negative
-  `places` rounds to tens, hundreds and so on.
+  `places` rounds to tens, hundreds and so on. A formula that ends in `round(x, places)`
+  shows all those places. Any other number shows at most four decimals.
 - **No text may grow past 100,000 characters.** A formula that builds one longer, by
   repeating or doubling it, gives an empty cell rather than slowing Obsidian down.
 

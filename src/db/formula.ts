@@ -327,7 +327,7 @@ function isEmptyValue(value: Value): boolean {
 /** Everything renders as a string; this is also what `format()` returns. */
 function toText(value: Value): string {
 	if (value === null) return "";
-	if (isList(value)) return value.join(", ");
+	if (isList(value)) return joinBounded(value, ", ");
 	if (typeof value === "boolean") return value ? "true" : "false";
 	if (typeof value === "number") return numberToText(value);
 	return value;
@@ -337,6 +337,23 @@ function toText(value: Value): string {
 function bounded(text: string): string {
 	if (text.length > MAX_FORMULA_TEXT) fail("text too long");
 	return text;
+}
+
+/** `items.join(separator)`, refused before it is built if the result would pass the cap. */
+function joinBounded(items: string[], separator: string): string {
+	let length = separator.length * Math.max(0, items.length - 1);
+	for (const item of items) {
+		length += item.length;
+		if (length > MAX_FORMULA_TEXT) fail("text too long");
+	}
+	return items.join(separator);
+}
+
+/** Whatever a function returns, text or list, is held to the cap (`upper` can double a text). */
+function capped(value: Value): Value {
+	if (typeof value === "string") bounded(value);
+	else if (isList(value) && value.length > MAX_FORMULA_TEXT) fail("list too long");
+	return value;
 }
 
 /** A finite number, or a failure: `sqrt(-1)`, `ln(0)` and `pow(10, 1000)` have no answer. */
@@ -690,7 +707,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
 		call: (a) => replaceLiteral(toText(a[0]), toText(a[1]), toText(a[2]), false),
 	},
 	trim: { min: 1, max: 1, call: (a) => toText(a[0]).trim() },
-	concat: { min: 1, max: Infinity, call: (a) => bounded(a.map(toText).join("")) },
+	concat: { min: 1, max: Infinity, call: (a) => joinBounded(a.map(toText), "") },
 	repeat: {
 		min: 2,
 		max: 2,
@@ -705,7 +722,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
 	join: {
 		min: 1,
 		max: 2,
-		call: (a) => bounded(asList(a[0]).join(a.length > 1 ? toText(a[1]) : ", ")),
+		call: (a) => joinBounded(asList(a[0]), a.length > 1 ? toText(a[1]) : ", "),
 	},
 	split: {
 		min: 2,
@@ -842,7 +859,8 @@ function mean(numbers: number[]): number | null {
 function pickExtreme(args: Value[], wantMin: boolean): Value {
 	const numbers = collectNumbers(args);
 	if (numbers.length === 0) return null;
-	return wantMin ? Math.min(...numbers) : Math.max(...numbers);
+	// A loop, not Math.min(...numbers): a list of 100,000 would overflow the argument limit.
+	return numbers.reduce((best, n) => (wantMin ? Math.min(best, n) : Math.max(best, n)));
 }
 
 /** Round to `places` decimals (negative places round to tens, hundreds...), so 1.005 gives 1.01. */
@@ -852,7 +870,8 @@ function roundTo(n: number, places: number): number {
 	if (places < -15) return 0;
 	// Shifting the decimal point in the number's text avoids 1.005 * 100 = 100.49999999999999.
 	const shifted = Number(`${n}e${places}`);
-	if (isNaN(shifted)) return Math.round(n * 10 ** places) / 10 ** places;
+	// Too large to have a digit left over at that many places, or a number written with an exponent.
+	if (isNaN(shifted) || Math.abs(shifted) >= 1e15) return isNaN(shifted) ? Math.round(n * 10 ** places) / 10 ** places : n;
 	return Number(`${Math.round(shifted)}e${-places}`);
 }
 
@@ -983,12 +1002,18 @@ function evaluate(node: Node, context: Context): Value {
 			if (node.args.length < fn.min || node.args.length > fn.max) {
 				fail(`${node.name}() got ${node.args.length} arguments`);
 			}
-			return fn.call(node.args.map((arg) => evaluate(arg, context)));
+			return capped(fn.call(node.args.map((arg) => evaluate(arg, context))));
 		}
 	}
 }
 
 // --- entry point -----------------------------------------------------------
+
+/** Is this formula's answer a `round(x, places)`, directly or after its bindings? */
+function endsInRound(node: Node): boolean {
+	const last = node.type === "let" ? node.body : node;
+	return last.type === "call" && last.name.toLowerCase() === "round" && last.args.length === 2;
+}
 
 /**
  * Evaluate `expression` against one row. Returns `null` for anything that does
@@ -1005,14 +1030,16 @@ export function runFormula(
 	if (source.length === 0) return null;
 	if (source.length > MAX_FORMULA_LENGTH) return null;
 	try {
-		const result = evaluate(parse(tokenize(source)), { row, properties, scope: new Map() });
+		const tree = parse(tokenize(source));
+		const result = evaluate(tree, { row, properties, scope: new Map() });
 		if (result === null) return null;
 		if (isList(result)) return result.join(", ");
 		if (typeof result === "number") {
 			if (!isFinite(result)) return null;
 			// Keep the old engine's 4-decimal tidy-up so 1/3 stays readable,
 			// but never at a magnitude where the rounding trick loses precision.
-			return Math.abs(result) < 1e15 ? Math.round(result * 10000) / 10000 : result;
+			// A formula that ends in round(x, places) was told how many decimals to keep.
+			return Math.abs(result) < 1e15 && !endsInRound(tree) ? Math.round(result * 10000) / 10000 : result;
 		}
 		return result;
 	} catch {

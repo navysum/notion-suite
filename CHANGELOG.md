@@ -14,9 +14,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   `cbrt`, `sign`, `mod`, `exp`, `ln`, `log10`, `log2`, `pi()`, `e()`, and `round(x, places)`.
   New text and lists: `trim`, `concat`, `replace`, `repeat`, `join`, `split`, `first`, `last`,
   `at`, `reverse`, `sort`, `unique`. New dates: `year`, `month`, `date`, `day`, `hour`,
-  `minute`, `timestamp`, `fromTimestamp`. `min` and `max` now take a list too. No text a
-  formula builds may pass 100,000 characters, which also stops `replaceAll` from growing one
-  without limit.
+  `minute`, `timestamp`, `fromTimestamp`. `min` and `max` now take a list too, and skip empty
+  text instead of giving an empty cell. No text a formula builds may pass 100,000 characters, and
+  no list 100,000 items; a longer one gives an empty cell. That also stops `replaceAll` from
+  growing a text without limit.
 
 - **Undo for table edits.** An Undo button above the table, Ctrl/Cmd+Z in it, and the
   command "Undo the last edit made in a database view" take back the last 50 edits

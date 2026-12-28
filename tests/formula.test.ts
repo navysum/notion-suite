@@ -741,3 +741,38 @@ test("the new functions are not a way to run code", () => {
 	];
 	for (const attack of attacks) assert.equal(f(attack), null, attack);
 });
+
+// --- found in review: the text cap and round ------------------------------------
+
+test("a list cannot be turned into text, again and again, to build a huge list", () => {
+	const chain = 'length(split(split(split(split(split(split(split(repeat("a",100000),""),""),""),""),""),""),""))';
+	const started = Date.now();
+	assert.equal(f(chain), null);
+	assert.ok(Date.now() - started < 1000, "refused before it was built");
+	assert.equal(f('length(split(split(repeat("a", 30000), ""), ""))'), 89998, "one step of it, within the cap, is fine");
+});
+
+test("every function that returns text is held to the cap", () => {
+	assert.equal(f('length(upper(repeat("ß", 100000)))'), null, "ß becomes SS, which is twice as long");
+	assert.equal(f('length(formatDate({Due}, repeat("MMMM", 25000)))'), null, "March is longer than M");
+	assert.equal(f('length(join(split(repeat("a", 100000), ""), repeat("b", 5000)))'), null, "refused before it is joined");
+	assert.equal(f('length(concat(repeat("a", 60000), repeat("a", 60000)))'), null);
+	assert.equal(f('length(upper(repeat("a", 100000)))'), 100000, "exactly the limit is allowed");
+});
+
+test("min and max take a very long list", () => {
+	assert.equal(f('let l = split(repeat("1", 100000), ""); max(l, l)'), 1);
+	assert.equal(f('let l = split(repeat("1", 100000), ""); min(l, 0)'), 0);
+});
+
+test("round keeps the places it was asked for, and never fails on a large number", () => {
+	assert.equal(f("round(1000000, 15)"), 1000000);
+	assert.equal(f("round(123456789012, 12)"), 123456789012);
+	assert.equal(f("round(1 / 3, 6)"), 0.333333, "a formula that ends in round(x, places) shows those places");
+	assert.equal(f("round(0.00001, 5)"), 0.00001);
+	assert.equal(f("let k = 2; round(1 / 3 * k, 6)"), 0.666667, "also after bindings");
+	assert.equal(f("round(1 / 3, 2)"), 0.33);
+	assert.equal(f("round(1 / 3, 6) * 2"), 0.6667, "any other number shows at most four decimals");
+	assert.equal(f("1 / 3"), 0.3333);
+	assert.equal(f("round(-1.005, 2)"), -1, "half rounds up, so -1.005 is -1.00");
+});
