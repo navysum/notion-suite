@@ -815,6 +815,26 @@ From a view's **⋯** menu, **Export to CSV** writes what that view is showing �
 filter and sort included — to a file beside the note. From the sidebar's
 right-click menu it exports the whole database. Values are written as they
 display, so a rollup exports its number and a date exports the day you see.
+Where that would lose something (a number with more than two decimals, a list
+item containing a comma) the full value is written instead.
+
+### CSV import
+
+Run **Notion: Import a CSV file**, or choose **Import CSV…** from a view's **⋯**
+menu or a database's right-click menu. Pick the file and where it goes (a new or
+an existing database), then check the title column and what each other column
+becomes. The first rows are previewed. A progress line counts the rows and
+**Stop** ends early, keeping what was already made.
+
+- Comma, semicolon and tab-separated files are recognised.
+- Notion's dates, date ranges (into a second property), Yes/No boxes,
+  comma-separated multi-selects and `Name (https://www.notion.so/…)` relations are read.
+- No existing note is written over. Two rows with one title both arrive, the
+  second with a number after its name.
+- A value that does not fit its column's type is kept as text and counted.
+- Times are kept as text unless you choose **Date**, and time zones are dropped.
+- A date like `03/04/2026` follows the column's other dates, or your system's
+  day/month order if they do not settle it.
 
 ---
 
@@ -874,6 +894,9 @@ plugin expects.
 **Import it:** Settings → Notion Suite → **Import folder**. Point it at the
 exported folder. It reads every note's frontmatter, guesses a property type for each key
 it finds, and collects the distinct values of select properties into options.
+
+Have only the CSV? **Notion: Import a CSV file** makes a database from it; see
+[CSV import](#csv-import). Page content is only in the Markdown files.
 
 Then drop a view block into any note and you're running.
 
@@ -1062,12 +1085,16 @@ src/
     recur.ts         repeating rows
     currency.ts      money values and currency formatting
     csv.ts           CSV export
+    csvParse.ts      reading CSV files and the values in them
+    csvImport.ts     guessing column types and writing imported rows
+    button.ts        what a button property may do
   views/
     renderer.ts      toolbar, search, dispatch to a view
     context.ts       shared view context: guarded writes, opening a row
     viewState.ts     per-view state that has to survive a re-render
     table.ts board.ts gallery.ts list.ts calendar.ts timeline.ts
     cells.ts         the editable cell widgets
+    form.ts button.ts   the form view and button cells
     config.ts        parses ```notion-db and ```notion-chart blocks
     blockEdit.ts     writing settings back into a note's code block
     sidebar.ts       the databases sidebar

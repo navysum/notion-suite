@@ -12,6 +12,7 @@ import { renderList } from "./list";
 import { renderCalendar } from "./calendar";
 import { renderTimeline } from "./timeline";
 import { renderForm } from "./form";
+import { CsvImportModal } from "../ui/csvImportModal";
 import { formatValue } from "../db/value";
 import { PropertyModal } from "../ui/propertyModal";
 import { addEditButton } from "./blockEdit";
@@ -278,6 +279,12 @@ function renderToolbar(
 				.onClick(() => {
 					runDetached("export that view", () => exportView(ctx, view));
 				})
+		);
+		menu.addItem((item) =>
+			item
+				.setTitle("Import CSV…")
+				.setIcon("upload")
+				.onClick(() => new CsvImportModal(ctx.app, ctx.store, ctx.schema.id).open())
 		);
 		menu.showAtMouseEvent(evt);
 	});

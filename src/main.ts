@@ -39,6 +39,7 @@ import { PageStyleModal } from "./ui/pageStyleModal";
 import { createStarterWorkspace } from "./ui/starter";
 import { confirm } from "./ui/confirmModal";
 import { runDetached } from "./utils/async";
+import { CsvImportModal } from "./ui/csvImportModal";
 import { createApi, NotionSuiteApi } from "./api";
 
 export default class NotionForObsidian extends Plugin {
@@ -332,6 +333,12 @@ export default class NotionForObsidian extends Plugin {
 			callback: () => {
 				runDetached("set that up", () => createStarterWorkspace(this));
 			},
+		});
+
+		this.addCommand({
+			id: "import-csv",
+			name: "Import a CSV file",
+			callback: () => new CsvImportModal(this.app, this.store).open(),
 		});
 
 		this.addCommand({

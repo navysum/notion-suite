@@ -2200,3 +2200,42 @@ body.nfo-typography hr {
 .nfo-form-again {
 	align-self: flex-start;
 }
+
+/* CSV import. */
+.nfo-csv-column {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin: 6px 0;
+}
+
+.nfo-csv-label {
+	flex: 1;
+	min-width: 8rem;
+}
+
+.nfo-csv-count,
+.nfo-csv-progress {
+	color: var(--text-muted);
+}
+
+.nfo-csv-preview {
+	max-height: 12rem;
+	overflow: auto;
+	margin: 8px 0;
+}
+
+.nfo-csv-preview th,
+.nfo-csv-preview td {
+	border: 1px solid var(--background-modifier-border);
+	padding: 2px 6px;
+	max-width: 14rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.nfo-csv-error {
+	color: var(--text-error);
+}

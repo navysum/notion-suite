@@ -21,6 +21,7 @@ export function fakeVault(
 	const folders = new Set<string>();
 	const listeners = new Set<(file: TFile) => void>();
 	const written: string[] = [];
+	const taken = new Set<string>();
 
 	function fileAt(path: string): TFile {
 		let file = files.get(path);
@@ -38,20 +39,27 @@ export function fakeVault(
 		return file;
 	}
 
+	// Looked up without walking the folder, as a real vault does.
 	function folderAt(path: string): TFolder | null {
-		const inside = [...notes.keys(), ...folders].filter((p) => p.startsWith(`${path}/`));
-		if (!folders.has(path) && inside.length === 0) return null;
-		const children = new Map<string, TFile | TFolder>();
-		for (const each of inside) {
-			const next = `${path}/${each.slice(path.length + 1).split("/")[0]}`;
-			const node = notes.has(next) ? fileAt(next) : folderAt(next);
-			if (node) children.set(next, node);
-		}
-		return Object.assign(new TFolder(), { path, children: [...children.values()] });
+		if (!folders.has(path)) return null;
+		const folder = Object.assign(new TFolder(), { path });
+		return Object.defineProperty(folder, "children", {
+			get: () => {
+				const children = new Map<string, TFile | TFolder>();
+				for (const each of [...notes.keys(), ...folders]) {
+					if (!each.startsWith(`${path}/`)) continue;
+					const next = `${path}/${each.slice(path.length + 1).split("/")[0]}`;
+					const node = notes.has(next) ? fileAt(next) : folderAt(next);
+					if (node) children.set(next, node);
+				}
+				return [...children.values()];
+			},
+		});
 	}
 
 	const add = (path: string, note: FakeNote): TFile => {
 		notes.set(path, note);
+		taken.add(path.toLowerCase());
 		const parts = path.split("/");
 		for (let i = 1; i < parts.length; i++) folders.add(parts.slice(0, i).join("/"));
 		return fileAt(path);
@@ -74,7 +82,7 @@ export function fakeVault(
 			},
 			create: async (path: string, content: string) => {
 				// A case-insensitive disk, as macOS and Windows have.
-				if ([...notes.keys()].some((p) => p.toLowerCase() === path.toLowerCase())) {
+				if (taken.has(path.toLowerCase())) {
 					throw new Error("File already exists.");
 				}
 				const file = add(path, parse(content));

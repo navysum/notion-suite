@@ -1,3 +1,4 @@
+import { CsvImportModal } from "../ui/csvImportModal";
 import { ItemView, Menu, Notice, WorkspaceLeaf, setIcon } from "obsidian";
 import type NotionForObsidian from "../main";
 import { DatabaseSchema, ViewConfig, ViewType } from "../types";
@@ -280,6 +281,12 @@ export function databaseContextMenu(
 					new Notice(`Exported ${rows.length} rows to ${path}`);
 				});
 			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle("Import CSV…")
+			.setIcon("upload")
+			.onClick(() => new CsvImportModal(plugin.app, plugin.store, schema.id).open())
 	);
 	menu.showAtMouseEvent(evt);
 }

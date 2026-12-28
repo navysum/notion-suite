@@ -1,5 +1,8 @@
 import { DatabaseRow, PropertyDef } from "../types";
 import { formatValue } from "./value";
+import { joinList, parseNumber } from "./csvParse";
+import { linkEntries } from "./relations";
+import { asList, asText, linkTarget } from "../utils/text";
 
 /**
  * Turn rows into CSV.
@@ -12,6 +15,7 @@ import { formatValue } from "./value";
  * Values are written as they are displayed rather than as they are stored, so a
  * rollup exports its number and a date exports the day you see. That is what
  * makes the file useful in a spreadsheet; the notes remain the source of truth.
+ * Where the display would not import back to the same value, the value wins.
  */
 
 /**
@@ -30,6 +34,27 @@ export function csvField(value: string): string {
 	return `"${text.replace(/"/g, '""')}"`;
 }
 
+function cellText(prop: PropertyDef, value: unknown): string {
+	const shown = formatValue(prop, value);
+	switch (prop.type) {
+		case "number": {
+			// Display rounds to two places.
+			const read = parseNumber(shown);
+			const percent = prop.numberFormat === "percent" && shown.endsWith("%");
+			const same = read !== null && (percent ? read / 100 : read) === Number(value);
+			return same ? shown : asText(value);
+		}
+		case "multiselect":
+		case "person":
+		case "files":
+			return joinList(asList(value));
+		case "relation":
+			return joinList(linkEntries(value).map(linkTarget));
+		default:
+			return shown;
+	}
+}
+
 export function rowsToCsv(rows: DatabaseRow[], properties: PropertyDef[]): string {
 	// A button holds no value, so it has no column.
 	properties = properties.filter((prop) => prop.type !== "button");
@@ -37,7 +62,7 @@ export function rowsToCsv(rows: DatabaseRow[], properties: PropertyDef[]): strin
 	const lines = [header.map(csvField).join(",")];
 
 	for (const row of rows) {
-		const cells = [row.name, ...properties.map((prop) => formatValue(prop, row.values[prop.id]))];
+		const cells = [row.name, ...properties.map((prop) => cellText(prop, row.values[prop.id]))];
 		lines.push(cells.map(csvField).join(","));
 	}
 

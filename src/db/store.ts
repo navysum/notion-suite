@@ -104,9 +104,16 @@ export function makeId(prefix: string): string {
 	return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-/** Characters Obsidian refuses in file names. */
-function sanitizeFileName(name: string): string {
-	return name.replace(/[\\/:*?"<>|#^[\]]/g, "").trim() || "Untitled";
+/** A title made safe to name a note with. */
+export function sanitizeFileName(name: string): string {
+	const clean = name
+		.replace(/[\\/:*?"<>|#^[\]]/g, "") // what Obsidian refuses
+		.replace(/\p{Cc}+/gu, " ") // line breaks and other controls
+		.replace(/^[.\s]+/, ""); // a leading dot hides the file
+	// Disks limit a name to 255 bytes; leave room for a number and ".md".
+	const chars = Array.from(clean).slice(0, 200);
+	while (new TextEncoder().encode(chars.join("")).length > 200) chars.pop();
+	return chars.join("").trim() || "Untitled";
 }
 
 export interface RenameSucceeded {
