@@ -12,6 +12,9 @@ import { DERIVED_TYPES } from "../db/store";
  * there is nothing to learn and nothing to remember. A rule may go on to say
  * *and* Priority *is* High, and *also set* Archived *to* checked, one line each.
  */
+/** What a condition says, kept as data the way the filter editor keeps its operators. */
+const CONDITION_WORDS = { is: "is", not: "is not", empty: "empty" };
+
 export class AutomationModal extends Modal {
 	private rules: Automation[];
 	private listEl: HTMLElement | null = null;
@@ -218,15 +221,15 @@ export class AutomationModal extends Modal {
 		});
 
 		const negate = line.createEl("select", { cls: "nfo-filter-op" });
-		negate.createEl("option", { text: "is" }).value = "is";
-		negate.createEl("option", { text: "is not" }).value = "not";
+		negate.createEl("option", { text: CONDITION_WORDS.is }).value = "is";
+		negate.createEl("option", { text: CONDITION_WORDS.not }).value = "not";
 		negate.value = condition.not ? "not" : "is";
 		negate.addEventListener("change", () => (condition.not = negate.value === "not" ? true : undefined));
 
 		const prop = this.schema.properties.find((p) => p.id === condition.property);
 		if (prop?.options?.length || prop?.type === "checkbox") {
 			const is = line.createEl("select", { cls: "nfo-filter-value" });
-			is.createEl("option", { text: "empty" }).value = "";
+			is.createEl("option", { text: CONDITION_WORDS.empty }).value = "";
 			const choices = prop.type === "checkbox" ? ["true", "false"] : prop.options?.map((o) => o.name) ?? [];
 			for (const choice of choices) {
 				is.createEl("option", { text: prop.type === "checkbox" ? (choice === "true" ? "checked" : "unchecked") : choice }).value = choice;
@@ -236,7 +239,7 @@ export class AutomationModal extends Modal {
 		} else {
 			const is = line.createEl("input", { cls: "nfo-filter-value" });
 			is.type = "text";
-			is.placeholder = "empty";
+			is.placeholder = CONDITION_WORDS.empty;
 			is.value = condition.is;
 			is.addEventListener("input", () => (condition.is = is.value));
 		}
