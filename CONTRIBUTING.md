@@ -6,7 +6,7 @@ contribution.
 
 ## Getting it running
 
-You need Node 20 or later and a vault you do not mind breaking. Never use your
+You need Node 22 or later and a vault you do not mind breaking. Never use your
 real one.
 
 ```bash
