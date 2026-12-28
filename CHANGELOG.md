@@ -3,6 +3,15 @@
 All notable changes to this plugin are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- **A feed could load something from the web while that was switched off.** A post
+  with unusual HTML in it, such as a tag split over two lines of a quote or one with
+  a stray quote mark, got past the setting "Load covers from the web". A tag that
+  cannot be read with certainty is now shown as text if the note holds a web address.
+
 ## 1.10.0
 
 ### Added
